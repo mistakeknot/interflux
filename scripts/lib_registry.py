@@ -27,9 +27,8 @@ Exit codes:
 from __future__ import annotations
 
 import json
-import os
 import sys
-from typing import Any
+from typing import Any, Callable, cast
 
 import yaml
 
@@ -37,9 +36,10 @@ import yaml
 def load_registry(path: str) -> dict[str, Any]:
     """Load a registry YAML file. Empty/missing 'models' is normalized to {}."""
     with open(path) as f:
-        reg = yaml.safe_load(f) or {}
-    if not isinstance(reg, dict):
-        raise ValueError(f"registry root must be a mapping, got {type(reg).__name__}")
+        raw: object = yaml.safe_load(f) or {}
+    if not isinstance(raw, dict):
+        raise ValueError(f"registry root must be a mapping, got {type(raw).__name__}")
+    reg = cast(dict[str, Any], raw)
     normalize_models(reg)
     return reg
 
@@ -51,14 +51,15 @@ def normalize_models(reg: dict[str, Any]) -> dict[str, Any]:
     converts it to the canonical dict format. Idempotent on already-dict input.
     Mutates reg in place; returns reg.
     """
-    models = reg.get("models")
+    models: object = reg.get("models")
     if models is None:
         reg["models"] = {}
     elif isinstance(models, list):
         coerced: dict[str, Any] = {}
-        for item in models:
-            if not isinstance(item, dict):
+        for raw_item in cast(list[object], models):
+            if not isinstance(raw_item, dict):
                 continue
+            item = cast(dict[str, Any], raw_item)
             slug = item.get("model_id") or item.get("slug")
             if slug:
                 # Don't carry model_id forward — slug is the dict key now
@@ -73,13 +74,15 @@ def normalize_models(reg: dict[str, Any]) -> dict[str, Any]:
 
 def get_model(reg: dict[str, Any], slug: str) -> dict[str, Any] | None:
     """Look up a model by slug in either dict-shaped or list-shaped registries."""
-    models = reg.get("models")
+    models: object = reg.get("models")
     if isinstance(models, dict):
-        return models.get(slug)
+        return cast(dict[str, Any] | None, cast(dict[str, object], models).get(slug))
     if isinstance(models, list):
-        for item in models:
-            if isinstance(item, dict) and item.get("model_id") == slug:
-                return item
+        for raw_item in cast(list[object], models):
+            if isinstance(raw_item, dict):
+                item = cast(dict[str, Any], raw_item)
+                if item.get("model_id") == slug:
+                    return item
     return None
 
 
@@ -107,7 +110,7 @@ def set_model_field_if_absent(reg: dict[str, Any], slug: str, key: str, value: A
     return True
 
 
-def merge_model_fields(reg: dict[str, Any], slug: str, fields: dict[str, Any]) -> bool:
+def merge_model_fields(reg: dict[str, Any], slug: str, fields: object) -> bool:
     """Shallow-merge a fields dict into a model (replaces top-level keys).
 
     Creates the model entry if absent — matches the fluxbench-qualify behavior
@@ -117,14 +120,14 @@ def merge_model_fields(reg: dict[str, Any], slug: str, fields: dict[str, Any]) -
     """
     if not isinstance(fields, dict):
         raise ValueError(f"fields must be a dict, got {type(fields).__name__}")
+    typed_fields = cast(dict[str, Any], fields)
     normalize_models(reg)
-    models = reg["models"]  # always dict after normalize
-    model = models.get(slug)
+    models = cast(dict[str, Any], reg["models"])
+    model = cast(dict[str, Any] | None, models.get(slug))
     if model is None:
         model = {}
         models[slug] = model
-    for k, v in fields.items():
-        model[k] = v
+    model.update(typed_fields)
     return True
 
 
@@ -157,28 +160,20 @@ def validate_and_dump(reg: dict[str, Any], path: str) -> None:
         yaml.safe_load(f)
 
 
-def _cli_set_field(path: str, slug: str, key: str, value_json: str) -> int:
+def _cli_set_field(
+    path: str,
+    slug: str,
+    key: str,
+    value_json: str,
+    setter: Callable[[dict[str, Any], str, str, Any], bool] = set_model_field,
+) -> int:
     try:
         value = json.loads(value_json)
     except json.JSONDecodeError as exc:
         print(f"lib_registry: invalid JSON for value: {exc}", file=sys.stderr)
         return 4
     reg = load_registry(path)
-    if not set_model_field(reg, slug, key, value):
-        print(f"lib_registry: slug '{slug}' not found in {path}", file=sys.stderr)
-        return 3
-    validate_and_dump(reg, path)
-    return 0
-
-
-def _cli_set_field_if_absent(path: str, slug: str, key: str, value_json: str) -> int:
-    try:
-        value = json.loads(value_json)
-    except json.JSONDecodeError as exc:
-        print(f"lib_registry: invalid JSON for value: {exc}", file=sys.stderr)
-        return 4
-    reg = load_registry(path)
-    if not set_model_field_if_absent(reg, slug, key, value):
+    if not setter(reg, slug, key, value):
         print(f"lib_registry: slug '{slug}' not found in {path}", file=sys.stderr)
         return 3
     validate_and_dump(reg, path)
@@ -187,7 +182,7 @@ def _cli_set_field_if_absent(path: str, slug: str, key: str, value_json: str) ->
 
 def _cli_merge_fields(path: str, slug: str, fields_json: str) -> int:
     try:
-        fields = json.loads(fields_json)
+        fields: object = json.loads(fields_json)
     except json.JSONDecodeError as exc:
         print(f"lib_registry: invalid JSON for fields: {exc}", file=sys.stderr)
         return 4
@@ -195,22 +190,8 @@ def _cli_merge_fields(path: str, slug: str, fields_json: str) -> int:
         print(f"lib_registry: fields must be a JSON object", file=sys.stderr)
         return 4
     reg = load_registry(path)
-    merge_model_fields(reg, slug, fields)
+    merge_model_fields(reg, slug, cast(object, fields))
     validate_and_dump(reg, path)
-    return 0
-
-
-def _cli_promote(path: str, slug: str) -> int:
-    reg = load_registry(path)
-    if not promote_model(reg, slug):
-        print(f"lib_registry: slug '{slug}' not found in {path}", file=sys.stderr)
-        return 3
-    validate_and_dump(reg, path)
-    return 0
-
-
-def _cli_validate(path: str) -> int:
-    load_registry(path)  # raises if unparseable
     return 0
 
 
@@ -223,13 +204,19 @@ def main(argv: list[str]) -> int:
         if op == "set-field" and len(argv) == 6:
             return _cli_set_field(argv[2], argv[3], argv[4], argv[5])
         if op == "set-field-if-absent" and len(argv) == 6:
-            return _cli_set_field_if_absent(argv[2], argv[3], argv[4], argv[5])
+            return _cli_set_field(argv[2], argv[3], argv[4], argv[5], set_model_field_if_absent)
         if op == "merge-fields" and len(argv) == 5:
             return _cli_merge_fields(argv[2], argv[3], argv[4])
         if op == "promote" and len(argv) == 4:
-            return _cli_promote(argv[2], argv[3])
+            reg = load_registry(argv[2])
+            if not promote_model(reg, argv[3]):
+                print(f"lib_registry: slug '{argv[3]}' not found in {argv[2]}", file=sys.stderr)
+                return 3
+            validate_and_dump(reg, argv[2])
+            return 0
         if op == "validate" and len(argv) == 3:
-            return _cli_validate(argv[2])
+            load_registry(argv[2])
+            return 0
     except FileNotFoundError as exc:
         print(f"lib_registry: {exc}", file=sys.stderr)
         return 2

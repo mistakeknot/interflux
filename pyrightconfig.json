@@ -1,0 +1,4 @@
+{
+  "include": ["scripts/lib_registry.py"],
+  "typeCheckingMode": "strict"
+}
