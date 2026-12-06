@@ -408,9 +408,21 @@ def test_cli_missing_file() -> None:
 def test_cli_invalid_json_value(tmp_path: Path) -> None:
     p = tmp_path / "reg.yaml"
     p.write_text(yaml.dump({"models": {"a": {}}}))
+    before = p.read_bytes()
     result = _run_cli("set-field", str(p), "a", "x", "not-json{")
     assert result.returncode == 4
     assert "invalid JSON" in result.stderr
+    assert p.read_bytes() == before
+
+
+def test_cli_invalid_arity_does_not_rewrite_registry(tmp_path: Path) -> None:
+    p = tmp_path / "reg.yaml"
+    p.write_text(yaml.dump({"models": {"a": {}}}))
+    before = p.read_bytes()
+    result = _run_cli("promote", str(p), "a", "extra")
+    assert result.returncode == 4
+    assert "invalid invocation" in result.stderr
+    assert p.read_bytes() == before
 
 
 def test_cli_unknown_op() -> None:
