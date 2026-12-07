@@ -20,7 +20,7 @@ CLI (used by lib-registry.sh registry_atomic_mutate):
 
 Exit codes:
     0  success
-    2  registry path missing or unparseable
+    2  registry path missing or invalid registry data (including non-mapping merge target)
     3  slug not found (set-field / promote)
     4  invalid input (bad JSON value, missing arg)
 """
@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import json
 import sys
-from typing import Any, Callable, cast
+from typing import Any, Callable, TypeGuard, cast
 
 import yaml
 
@@ -110,24 +110,30 @@ def set_model_field_if_absent(reg: dict[str, Any], slug: str, key: str, value: A
     return True
 
 
-def merge_model_fields(reg: dict[str, Any], slug: str, fields: object) -> bool:
+def _is_dict(value: object) -> TypeGuard[dict[Any, Any]]:
+    return isinstance(value, dict)
+
+
+def merge_model_fields(reg: dict[str, Any], slug: str, fields: dict[str, Any]) -> bool:
     """Shallow-merge a fields dict into a model (replaces top-level keys).
 
     Creates the model entry if absent — matches the fluxbench-qualify behavior
     where _update_registry creates a fresh model dict for a slug not yet in the
-    registry. Returns True always (caller can preflight with get_model if they
-    want to distinguish create-vs-update).
+    registry. Also initializes null entries. Raises ValueError for other
+    non-dict entries. Returns True on success.
     """
-    if not isinstance(fields, dict):
+    # Keep the runtime contract for callers that do not type-check.
+    if not _is_dict(fields):
         raise ValueError(f"fields must be a dict, got {type(fields).__name__}")
-    typed_fields = cast(dict[str, Any], fields)
     normalize_models(reg)
-    models = cast(dict[str, Any], reg["models"])
-    model = cast(dict[str, Any] | None, models.get(slug))
+    models = cast(dict[str, object], reg["models"])
+    model = models.get(slug)
     if model is None:
         model = {}
         models[slug] = model
-    model.update(typed_fields)
+    elif not _is_dict(model):
+        raise ValueError(f"model {slug!r} must be a mapping, got {type(model).__name__}")
+    model.update(fields)
     return True
 
 
@@ -186,11 +192,11 @@ def _cli_merge_fields(path: str, slug: str, fields_json: str) -> int:
     except json.JSONDecodeError as exc:
         print(f"lib_registry: invalid JSON for fields: {exc}", file=sys.stderr)
         return 4
-    if not isinstance(fields, dict):
+    if not _is_dict(fields):
         print(f"lib_registry: fields must be a JSON object", file=sys.stderr)
         return 4
     reg = load_registry(path)
-    merge_model_fields(reg, slug, cast(object, fields))
+    merge_model_fields(reg, slug, fields)
     validate_and_dump(reg, path)
     return 0
 

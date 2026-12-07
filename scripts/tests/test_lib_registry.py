@@ -368,6 +368,33 @@ def test_cli_merge_fields_rejects_non_object(tmp_path: Path) -> None:
     assert "must be a JSON object" in result.stderr
 
 
+@pytest.mark.parametrize("entry", ["legacy", ["legacy"], False, 0])
+def test_cli_merge_fields_rejects_non_mapping_model(tmp_path: Path, entry: object) -> None:
+    p = tmp_path / "reg.yaml"
+    original = yaml.safe_dump({"models": {"a": entry}})
+    p.write_text(original)
+
+    result = _run_cli("merge-fields", str(p), "a", '{"status":"candidate"}')
+
+    assert result.returncode == 2, result.stderr
+    assert result.stdout == ""
+    assert result.stderr == (
+        f"lib_registry: parse error in {p}: model 'a' must be a mapping, "
+        f"got {type(entry).__name__}\n"
+    )
+    assert p.read_text() == original
+
+
+def test_cli_merge_fields_initializes_null_model(tmp_path: Path) -> None:
+    p = tmp_path / "reg.yaml"
+    p.write_text("models:\n  a: null\n")
+
+    result = _run_cli("merge-fields", str(p), "a", '{"status":"candidate"}')
+
+    assert result.returncode == 0
+    assert yaml.safe_load(p.read_text())["models"]["a"] == {"status": "candidate"}
+
+
 def test_cli_promote_success(tmp_path: Path) -> None:
     p = tmp_path / "reg.yaml"
     p.write_text(yaml.dump({"models": {"a": {"qualified_via": "v0.2.61"}}}))
