@@ -5,10 +5,12 @@ Run from the interflux plugin root:
 """
 from __future__ import annotations
 
+import copy
 import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, Callable
 
 import pytest
 import yaml
@@ -210,6 +212,43 @@ def test_merge_fields_rejects_non_dict() -> None:
     reg: dict = {"models": {}}
     with pytest.raises(ValueError, match="must be a dict"):
         lr.merge_model_fields(reg, "a", "not-a-dict")  # type: ignore[arg-type]
+
+
+def test_merge_fields_initializes_null_model() -> None:
+    reg: dict[str, Any] = {"models": {"a": None, "b": {"status": "qualified"}}}
+    assert lr.merge_model_fields(reg, "a", {"status": "candidate"}) is True
+    assert reg["models"]["a"] == {"status": "candidate"}
+    assert reg["models"]["b"] == {"status": "qualified"}
+
+
+MALFORMED_MODEL_FACTORIES: list[tuple[str, Callable[[], object]]] = [
+    ("str", lambda: "legacy"),
+    ("list", lambda: ["legacy"]),
+    ("bool", lambda: False),
+    ("int", lambda: 0),
+]
+
+
+def _assert_same(actual: object, expected: object) -> None:
+    """Exact type and value (False == 0 under ==, so check type explicitly)."""
+    assert type(actual) is type(expected)
+    assert actual == expected
+
+
+@pytest.mark.parametrize(
+    ("type_name", "factory"), MALFORMED_MODEL_FACTORIES, ids=[n for n, _ in MALFORMED_MODEL_FACTORIES]
+)
+def test_merge_fields_rejects_non_mapping_model(type_name: str, factory: Callable[[], object]) -> None:
+    # Fresh malformed value per invocation; independent snapshot of the registry.
+    reg: dict[str, Any] = {"models": {"a": factory(), "b": {"status": "qualified"}}}
+    snapshot = copy.deepcopy(reg)
+    with pytest.raises(ValueError, match=f"model 'a' must be a mapping, got {type_name}"):
+        lr.merge_model_fields(reg, "a", {"status": "candidate"})
+    # Malformed entry is left untouched (type and value); valid sibling is preserved.
+    _assert_same(reg["models"]["a"], snapshot["models"]["a"])
+    _assert_same(reg["models"]["b"], snapshot["models"]["b"])
+    assert reg == snapshot
+    assert list(reg["models"]) == ["a", "b"]
 
 
 # --- promote_model ---------------------------------------------------------
