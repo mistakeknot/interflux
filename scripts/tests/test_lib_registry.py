@@ -212,6 +212,25 @@ def test_merge_fields_rejects_non_dict() -> None:
         lr.merge_model_fields(reg, "a", "not-a-dict")  # type: ignore[arg-type]
 
 
+def test_merge_fields_initializes_null_model() -> None:
+    reg: dict = {"models": {"a": None, "b": {"status": "qualified"}}}
+    assert lr.merge_model_fields(reg, "a", {"status": "candidate"}) is True
+    assert reg["models"]["a"] == {"status": "candidate"}
+    assert reg["models"]["b"] == {"status": "qualified"}
+
+
+@pytest.mark.parametrize("entry", ["legacy", ["legacy"], False, 0])
+def test_merge_fields_rejects_non_mapping_model(entry: object) -> None:
+    reg: dict = {"models": {"a": entry, "b": {"status": "qualified"}}}
+    with pytest.raises(
+        ValueError, match=f"model 'a' must be a mapping, got {type(entry).__name__}"
+    ):
+        lr.merge_model_fields(reg, "a", {"status": "candidate"})
+    # Malformed entry is left untouched; valid sibling data is preserved.
+    assert reg["models"]["a"] == entry
+    assert reg["models"]["b"] == {"status": "qualified"}
+
+
 # --- promote_model ---------------------------------------------------------
 
 
