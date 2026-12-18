@@ -38,6 +38,7 @@ This spec serves two audiences:
 | [contracts/findings-index.md](contracts/findings-index.md) | 133 | Structured agent output: `SEVERITY \| ID \| "Section" \| Title` + `Verdict: safe\|needs-changes\|risky`. The machine-readable interface between agents and orchestrator. |
 | [contracts/completion-signal.md](contracts/completion-signal.md) | 107 | How agents signal completion: `.partial` → sentinel → rename. Timeout handling, error stubs, partial results. |
 | [contracts/synthesis-delegation.md](contracts/synthesis-delegation.md) | 256 | How the host delegates synthesis to intersynth: input params, output filenames, `synthesis_protocol_version`, and the mandatory degraded host fallback when the synthesizer is unavailable. |
+| [contracts/pollard-0.1.md](contracts/pollard-0.1.md) | ~80 | Read-only claim-to-outcome companion contract (`pollard/0.1`) and offline deterministic validator invariants (`scripts/pollard_validate.py`). |
 
 ### Extensions (Optional)
 
