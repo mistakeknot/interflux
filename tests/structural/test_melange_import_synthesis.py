@@ -58,10 +58,12 @@ NEW_FILES = [
     ROOT / "hooks" / "redact-melange-write.py",
 ]
 
+# NOTE: scripts/findings-helper.sh was lifted from this mk-shn5e PR-scope freeze
+# to fix the documented --severity flag parsing bug; behavioral melange write
+# redaction remains enforced by test_melange_secret_redaction.py.
 PROTECTED_UNCHANGED = (
     "hooks/hooks.json",
     "hooks/redact-melange-write.sh",
-    "scripts/findings-helper.sh",
     "scripts/sanitize_untrusted.py",
     "scripts/_melange_score.py",
     "scripts/ci-checks.sh",

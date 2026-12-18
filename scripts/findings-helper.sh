@@ -47,28 +47,89 @@ case "$cmd" in
     ) 203>"${findings_file}.lock"
     ;;
   read)
+    if [[ $# -lt 1 ]]; then
+      echo "Usage: findings-helper.sh read <findings_file> [--severity blocking|notable|all]" >&2
+      exit 2
+    fi
     findings_file="$1"; shift
-    filter="${1:-all}"
+    if [[ -z "$findings_file" || "$findings_file" == "--severity" || "$findings_file" == --severity=* ]]; then
+      echo "Usage: findings-helper.sh read <findings_file> [--severity blocking|notable|all]" >&2
+      exit 2
+    fi
+    filter="all"
+    if [[ $# -gt 0 ]]; then
+      case "$1" in
+        --severity)
+          if [[ $# -lt 2 ]]; then
+            echo "Error: --severity requires a value (blocking|notable|all)" >&2
+            exit 2
+          fi
+          filter="$2"
+          shift 2
+          ;;
+        --severity=*)
+          filter="${1#--severity=}"
+          shift
+          ;;
+        blocking|notable|all)
+          filter="$1"
+          shift
+          ;;
+        *)
+          echo "Error: invalid filter argument '$1' (expected [--severity] blocking|notable|all)" >&2
+          exit 2
+          ;;
+      esac
+    fi
+    if [[ $# -gt 0 ]]; then
+      echo "Error: unexpected extra arguments to read: $*" >&2
+      exit 2
+    fi
+    case "$filter" in
+      blocking|notable|all) ;;
+      *)
+        echo "Error: invalid severity '$filter' (expected blocking|notable|all)" >&2
+        exit 2
+        ;;
+    esac
+    if ! command -v jq >/dev/null 2>&1 || ! jq -n '1' >/dev/null 2>&1; then
+      echo "Error: working jq binary is required" >&2
+      exit 127
+    fi
     if [[ ! -f "$findings_file" ]]; then
       echo "[]"
       exit 0
     fi
-    # Safe read: validate each line as JSON before aggregation. Using grep '^{' drops valid
-    # JSON that doesn't start with '{' (e.g. unicode BOM'd lines) and keeps malformed lines
-    # that happen to start with '{' — one partial-write line can poison the whole parse.
-    safe_content=$(while IFS= read -r line; do
+    # Safe read: validate each line as a JSON object before aggregation, stripping
+    # any leading UTF-8 BOM on any line. Using `if ...; then ...; fi` prevents a
+    # trailing malformed line from tripping `set -e`; skipped lines are reported
+    # on stderr so corruption is never silent.
+    safe_content=""
+    skipped_lines=0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      line="${line#$'\xef\xbb\xbf'}"
       [[ -z "$line" ]] && continue
-      echo "$line" | jq -e . >/dev/null 2>&1 && echo "$line"
-    done < "$findings_file")
+      if printf '%s\n' "$line" | jq -s -e 'length == 1 and (.[0] | type == "object")' >/dev/null 2>&1; then
+        if [[ -n "$safe_content" ]]; then
+          safe_content+=$'\n'"$line"
+        else
+          safe_content="$line"
+        fi
+      else
+        skipped_lines=$((skipped_lines + 1))
+      fi
+    done < "$findings_file"
+    if [[ "$skipped_lines" -gt 0 ]]; then
+      echo "Warning: skipped ${skipped_lines} invalid JSONL line(s) in ${findings_file}" >&2
+    fi
     if [[ -z "$safe_content" ]]; then
       echo "[]"
       exit 0
     fi
     case "$filter" in
-      blocking) echo "$safe_content" | jq -s '[.[] | select(.severity == "blocking")]' ;;
-      notable)  echo "$safe_content" | jq -s '[.[] | select(.severity == "notable")]' ;;
-      all)      echo "$safe_content" | jq -s '.' ;;
-      *)        echo "$safe_content" | jq -s '.' ;;
+      blocking) printf '%s\n' "$safe_content" | jq -s '[.[] | select(type == "object" and .severity == "blocking")]' ;;
+      notable)  printf '%s\n' "$safe_content" | jq -s '[.[] | select(type == "object" and .severity == "notable")]' ;;
+      all)      printf '%s\n' "$safe_content" | jq -s '.' ;;
     esac
     ;;
   read-indexes)
