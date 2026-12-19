@@ -4,7 +4,7 @@
 
 ## Overview
 
-Multi-agent review and research engine — 20 agents (12 core review + 5 research + 1 melange worker + 2 lazy module specialists), 10 commands, 7 skills (3 core flux engines + 4 lazy Pollard modules: agent-native-architecture, dialectic, interpeer-engine, intertrace), 2 MCP servers (exa, openrouter-dispatch). Companion plugin for Clavain. Provides scored triage, LLM-based domain classification, content slicing, knowledge injection, parallel multi-agent research, and quality-tiered agent lifecycle management.
+Multi-agent review and research engine — 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 11 commands, 8 skills (3 core flux engines + 5 lazy Pollard module skills: agent-native-architecture, deep-research, dialectic, interpeer-engine, intertrace), 3 MCP servers (interdeep [opt-in], exa, openrouter-dispatch). Companion plugin for Clavain. Provides scored triage, LLM-based domain classification, content slicing, knowledge injection, parallel multi-agent research, and quality-tiered agent lifecycle management.
 
 ## Protocol Specification
 
@@ -17,12 +17,12 @@ The flux-drive review protocol is documented in `docs/spec/` (flux-drive-spec 1.
 claude --plugin-dir /path/to/interflux
 
 # Validate structure
-ls skills/*/SKILL.md | wc -l          # Should be 7 (3 core engines + 4 lazy Pollard modules: agent-native-architecture, dialectic, interpeer-engine, intertrace)
+ls skills/*/SKILL.md | wc -l          # Should be 8 (3 core engines + 5 lazy Pollard module skills: agent-native-architecture, deep-research, dialectic, interpeer-engine, intertrace)
 ls agents/review/*.md | wc -l         # Should be 12
 ls agents/research/*.md | wc -l       # Should be 5
-ls agents/modules/*.md | wc -l        # Should be 2 (agent-native-reviewer, fd-integration)
-ls commands/*.md | wc -l              # Should be 10
-python3 -c "import json; d=json.load(open('.claude-plugin/plugin.json')); print(list(d['mcpServers'].keys()))"  # ['exa', 'openrouter-dispatch']
+ls agents/modules/*.md | wc -l        # Should be 8 (agent-native-reviewer, fd-integration, research-planner, source-evaluator, report-compiler, synthesize-review, synthesize-research, synthesize-documents)
+ls commands/*.md | wc -l              # Should be 11
+python3 -c "import json; d=json.load(open('.claude-plugin/plugin.json')); print(list(d['mcpServers'].keys()))"  # ['interdeep', 'exa', 'openrouter-dispatch']
 grep -l '## Research Directives' config/flux-drive/domains/*.md | wc -l  # Should be 11
 python3 -c "import json; json.load(open('.claude-plugin/plugin.json'))"  # Manifest check
 ```

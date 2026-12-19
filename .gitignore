@@ -23,6 +23,8 @@ docs/research/flux-drive/
 # MCP server build artifacts
 /mcp-servers/*/dist/
 /mcp-servers/*/node_modules/
+/mcp-servers/*/.venv/
+/mcp-servers/*/src/*.egg-info/
 
 # Stray .lock sidecars (e.g. config/flux-drive/model-registry.yaml.lock).
 # These are zero-byte flock fd markers that should never be committed.

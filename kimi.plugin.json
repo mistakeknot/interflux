@@ -1,7 +1,7 @@
 {
   "name": "interflux",
   "version": "0.3.3",
-  "description": "Multi-agent review and research with scored triage, domain detection, content slicing, intermediate finding sharing, knowledge injection, and lazy-loaded Pollard modules (agent-native-architecture, intertrace, dialectic, interpeer-engine). 20 agents (12 core review + 5 research + 1 melange worker + 2 lazy module specialists), 10 commands (incl. flux-melange, agent-native-audit, interpeer), 7 skills (flux-engine, flux-review-engine, flux-melange-engine, agent-native-architecture, dialectic, interpeer-engine, intertrace), 2 MCP servers (exa, openrouter-dispatch). Companion plugin for Clavain.",
+  "description": "Multi-agent review and research with scored triage, domain detection, content slicing, intermediate finding sharing, knowledge injection, and lazy-loaded Pollard modules (agent-native-architecture, intertrace, dialectic, interpeer-engine, deep-research, intersynth). 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 11 commands (incl. flux-melange, agent-native-audit, interpeer, research), 8 skills (flux-engine, flux-review-engine, flux-melange-engine, agent-native-architecture, deep-research, dialectic, interpeer-engine, intertrace), 3 MCP servers (interdeep [opt-in], exa, openrouter-dispatch). Companion plugin for Clavain.",
   "license": "MIT",
   "keywords": [
     "review",
@@ -19,6 +19,9 @@
     "intertrace",
     "dialectic",
     "interpeer",
+    "deep-research",
+    "synthesis",
+    "verdict",
     "pollard"
   ],
   "author": "mistakeknot",
@@ -29,6 +32,12 @@
   "skills": "./skills/",
   "commands": "./commands/",
   "mcpServers": {
+    "interdeep": {
+      "command": "./scripts/launch-interdeep.sh",
+      "env": {
+        "INTERDEEP_ALLOW_MCP": "${INTERDEEP_ALLOW_MCP}"
+      }
+    },
     "exa": {
       "command": "./scripts/launch-exa.sh",
       "env": {
