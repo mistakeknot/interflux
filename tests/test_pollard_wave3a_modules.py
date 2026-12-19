@@ -336,8 +336,8 @@ def test_contract_and_repo_docs_match_wave3a_counts_and_host_names():
 
     for doc_name in ("README.md", "AGENTS.md", "CLAUDE.md"):
         doc = (ROOT / doc_name).read_text(encoding="utf-8")
-        assert "26 " in doc and "11 " in doc and "8 " in doc, (
-            f"{doc_name} should reflect 26 agents, 11 commands, and 8 skills"
+        assert "26 " in doc and "11 " in doc and "14 " in doc, (
+            f"{doc_name} should reflect 26 agents, 11 commands, and 14 skills"
         )
 
 
