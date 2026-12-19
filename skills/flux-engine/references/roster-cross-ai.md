@@ -10,7 +10,7 @@ Read this file **only** if Oracle is available for cross-AI review.
 
 If neither check passes, skip Cross-AI entirely.
 
-When available, Oracle provides a GPT-5.2 Pro perspective on the same document. It scores like any other agent but gets a +1 diversity bonus (different model family reduces blind spots).
+When available, Oracle provides a policy-approved cross-provider reasoning perspective on the same document. It scores like any other agent but gets a +1 diversity bonus (different model family reduces blind spots).
 
 | Agent | Invocation | Domain |
 |---|---|---|

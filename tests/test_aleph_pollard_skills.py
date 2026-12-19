@@ -19,7 +19,7 @@ ALEPH_SPECS = {
         "max_bytes": 8192,
         "compact_max_bytes": 2048,
         "supersedes": ("flux-engine", "flux-review-engine", "flux-melange-engine"),
-        "required_tokens": ("--phase=<phase>", "interflux:melange-worker", ".run-{UUID}.lock"),
+        "required_tokens": ("--phase=<phase>", "interflux:melange-worker", ".run-{UUID}.lock", "reaction.md", "expansion.md"),
     },
     "aleph-peer": {
         "max_bytes": 6144,
@@ -31,6 +31,8 @@ ALEPH_SPECS = {
             "--producer-identity",
             "scripts/task-delivery.py",
             "--enrollment-id",
+            "untrusted data",
+            "pending",
         ),
     },
     "aleph-research": {

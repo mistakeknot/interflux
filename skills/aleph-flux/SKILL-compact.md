@@ -6,7 +6,7 @@ description: Unified multi-agent review/research orchestrator (drive, review, me
 # Aleph Flux (Compact)
 
 Multi-agent review & research across three modes:
-- **`drive`** (default: `/interflux:flux-drive`, `/interflux:flux-research`): single-pass scored triage → parallel launch → synthesis.
+- **`drive`** (default: `/interflux:flux-drive`, `/interflux:flux-research`): scored triage → parallel launch → Stage 2 expansion (when Stage 2 candidates exist) + default reaction round → synthesis.
 - **`review`** (`/interflux:flux-review`): 2–4 semantic-distance tracks (adjacent → esoteric) with model-family-weighted convergence.
 - **`melange`** (`/interflux:flux-melange`): closed-loop heat-ledger rounds (`DEEPEN`/`FUSE`/`STEER-WIDE`/`PROBE-DISAGREEMENT`), Novelty/Risk/Taste scoring.
 

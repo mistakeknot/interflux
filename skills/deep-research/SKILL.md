@@ -58,7 +58,7 @@ If neither `interflux`'s opt-in `interdeep` MCP server (`INTERDEEP_ALLOW_MCP=1`)
 
 1. If gaps or contradictions remain in `deep` mode, run one targeted gap-closing search pass.
 2. Pass evaluated findings to the **report-compiler** agent (`interflux:report-compiler`; legacy shim: `interdeep:report-compiler`).
-4. Alternatively, call `compile_report` (`interdeep` MCP tool) for a structured markdown report:
+3. Alternatively, call `compile_report` (`interdeep` MCP tool) for a structured markdown report:
    ```
    mcp tool: compile_report
    args: {
@@ -68,7 +68,7 @@ If neither `interflux`'s opt-in `interdeep` MCP server (`INTERDEEP_ALLOW_MCP=1`)
      "sources": [...]
    }
    ```
-5. For additional multi-agent synthesis passes, invoke `interflux:synthesize-research` (legacy shim: `intersynth:synthesize-research`).
+4. For additional multi-agent synthesis passes, invoke `interflux:synthesize-research` (legacy shim: `intersynth:synthesize-research`).
 
 ### Phase 5: Persist
 
