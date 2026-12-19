@@ -6,6 +6,7 @@
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc",
+    "pretest": "npm run build",
     "start": "node dist/index.js",
     "test": "node --import tsx --test dispatch-core.test.ts"
   },

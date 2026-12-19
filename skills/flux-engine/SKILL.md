@@ -276,7 +276,7 @@ final_score = base_score(0-3) + domain_boost(0-2) + project_bonus(0-1) + domain_
 
 Present triage table: Agent | Category | Score | Stage | Est. Tokens | Source | Risk Addressed | Reason | Action
 
-The **Risk Addressed** column is the agent's `risk_addressed` frontmatter value — the class of risk that goes unreviewed if this agent is skipped. Read it from each candidate's agent `.md` frontmatter (Plugin and Project agents alike). Truncate to a short phrase (the text before the em-dash, e.g. "Silent incorrectness", "Security and deployment harm") so the table stays readable; the full sentence lives in the frontmatter. If an agent has no `risk_addressed` field (older or third-party agents), render `—`.
+The **Risk Addressed** column is the short phrase before the em-dash from each agent's `risk_addressed` frontmatter (e.g. "Silent incorrectness", "Security and deployment harm"). **Lazy-load rule:** read it directly from the compact `Risk Addressed` column in `references/agent-roster.md` (and `references/roster-cognitive.md` for document inputs) or query `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/roster-loader.py" --mode review --input-type <code|diff|document> --format markdown` — do **NOT** eagerly open all plugin agent `.md` files during triage. For Project Agents (`.claude/agents/fd-*.md`), read `.claude/agents/.index.yaml` or frontmatter headers only; read a Project Agent's full `.md` body only after it is selected for launch. If an agent has no `risk_addressed` field (older or third-party agents), render `—`.
 
 **Persist triage decisions**: After scoring all candidates and assigning stages, append one JSON line per agent to `{PROJECT_ROOT}/.clavain/interflux/triage.jsonl`. Schema in [triage-log-schema.md](../../../../../docs/contracts/triage-log-schema.md). Include every agent considered (even pre-filtered ones with `base: 0`); share a single `run_id` across all lines from the same triage (use the same 8-char hash that names `OUTPUT_DIR`).
 
@@ -323,22 +323,15 @@ If user selects "Edit selection", adjust and re-present. If "Cancel", stop here.
 
 ---
 
-## Agent Roster
+## Agent Roster (Lazy-Loaded On Demand)
 
-**[review mode]**: Read `references/agent-roster.md` for the full review agent roster including:
-- Project Agents (`.claude/agents/fd-*.md`)
-- Plugin Agents (7 technical + 5 cognitive fd-* agents with subagent_type mappings)
-- Cross-AI (Oracle CLI invocation, error handling, slot rules)
+Load **only** the roster slice(s) required for the active `MODE` and `INPUT_TYPE` (or run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/roster-loader.py" --mode <review|research> --input-type <code|diff|document>`):
 
-**[research mode]**: Use the research agent roster:
-
-| Agent | subagent_type |
-|-------|--------------|
-| best-practices-researcher | interflux:best-practices-researcher |
-| framework-docs-researcher | interflux:framework-docs-researcher |
-| git-history-analyzer | interflux:git-history-analyzer |
-| learnings-researcher | interflux:learnings-researcher |
-| repo-research-analyst | interflux:repo-research-analyst |
+- **[review mode — code / diff / directory]**: Read `references/agent-roster.md` (7 technical plugin agents with `Risk Addressed` pre-indexed; skip cognitive, research, and Oracle slices).
+- **[review mode — `.md`/`.txt`/inline `text` document]**: Read `references/agent-roster.md` + `references/roster-cognitive.md` (adds 5 cognitive agents).
+- **[review mode — Oracle available]**: Read `references/roster-cross-ai.md` only when Oracle + `Xvfb :99` availability check passes.
+- **[research mode or Stage 1.5 escalation]**: Read `references/roster-research.md` (5 research agents; skip review slices in research mode).
+- **[Project Agents]**: Inspect `.claude/agents/.index.yaml` during triage; read an individual `.claude/agents/fd-*.md` body only after that agent is selected for dispatch.
 
 ---
 

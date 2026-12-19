@@ -47,9 +47,10 @@
     "openrouter-dispatch": {
       "command": "./scripts/launch-openrouter.sh",
       "env": {
+        "OPENROUTER_ALLOW_PAID_DISPATCH": "${OPENROUTER_ALLOW_PAID_DISPATCH}",
         "OPENROUTER_API_KEY": "${OPENROUTER_API_KEY}",
         "OPENROUTER_RATE_LIMIT": "20",
-        "OPENROUTER_SPEND_CEILING_USD": "1.00"
+        "OPENROUTER_SPEND_CEILING_USD": "${OPENROUTER_SPEND_CEILING_USD}"
       }
     }
   },

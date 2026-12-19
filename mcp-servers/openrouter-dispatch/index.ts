@@ -4,150 +4,208 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as os from "node:os";
 import {
-  admitAndReserve,
+  STATE_SCHEMA_VERSION,
+  StateCorruptPendingReservationsError,
+  acquireFileLock,
   buildInputSchema,
+  executeOpenRouterReview,
   loadDispatchConfig,
   mergeCommittedMonotonic,
   newLedger,
-  reconcile,
+  parsePersistedState,
+  prunePendingReservations,
+  replacePendingReservations,
+  resolvePaidDispatchAuth,
   type DispatchInput,
+  type PersistedState,
+  type StateLockMode,
 } from "./dispatch-core.js";
 
-const API_KEY = process.env.OPENROUTER_API_KEY;
-if (!API_KEY) {
+// Hard Invariant #1 (Layer 2 — process startup): refuse startup BEFORE touching
+// state files, registering MCP tools, or opening any transport unless
+// OPENROUTER_ALLOW_PAID_DISPATCH=1, a finite positive OPENROUTER_SPEND_CEILING_USD,
+// and an explicit printable-ASCII non-placeholder OPENROUTER_API_KEY are all set.
+const startupAuth = resolvePaidDispatchAuth(process.env);
+if (!startupAuth.ok) {
   console.error(
-    "OPENROUTER_API_KEY not set — openrouter-dispatch MCP disabled.",
+    `openrouter-dispatch MCP disabled (${startupAuth.error}/${startupAuth.code}): ${startupAuth.reason}`,
   );
   console.error(
-    "Set OPENROUTER_API_KEY to enable cross-model review dispatch.",
+    "Set OPENROUTER_ALLOW_PAID_DISPATCH=1, a finite positive OPENROUTER_SPEND_CEILING_USD, and an explicit valid OPENROUTER_API_KEY to enable cross-model review dispatch.",
   );
   // Exit 78 (EX_CONFIG) signals a config problem to Claude Code rather than clean shutdown.
-  // With exit 0 the MCP appears to "run successfully" in the plugin surface, masking the
-  // missing-config state; with 78 it surfaces as a config error in logs.
   process.exit(78);
 }
 
 const RATE_LIMIT = parseInt(process.env.OPENROUTER_RATE_LIMIT || "20", 10);
-const SPEND_CEILING = parseFloat(
-  process.env.OPENROUTER_SPEND_CEILING_USD || "0",
-);
-const CEILING_ENABLED = SPEND_CEILING > 0;
 
 const config = loadDispatchConfig();
 
 // Rate-limit + spend state is persisted so concurrent MCP instances share one
 // budget. Without persistence each session saw the full RATE_LIMIT and
-// SPEND_CEILING independently — at scale the ceiling became effectively
+// spend ceiling independently — at scale the ceiling became effectively
 // unbounded (blueprint §8 risk 4, phase2.3 A-P1-5).
 const STATE_DIR = path.join(os.homedir(), ".config", "interflux");
 const STATE_FILE = path.join(STATE_DIR, "openrouter-state.json");
 const LOCK_FILE = `${STATE_FILE}.lock`;
-const LOCK_WAIT_MS = 30_000;
+const parsedLockWaitMs = Number.parseInt(
+  process.env.OPENROUTER_LOCK_WAIT_MS ?? "",
+  10,
+);
+const LOCK_WAIT_MS =
+  Number.isFinite(parsedLockWaitMs) && parsedLockWaitMs > 0
+    ? Math.min(parsedLockWaitMs, 300_000)
+    : 30_000;
 const LOCK_POLL_MS = 25;
-const LOCK_STALE_MS = 60_000;
-
-type PersistedState = {
-  tokenBucket: number;
-  lastRefill: number;
-  cumulativeSpendUsd: number;
-  updatedAt: string;
-};
 
 const refillRate = RATE_LIMIT / 60000; // tokens per ms
 let tokenBucket = RATE_LIMIT;
 let lastRefill = Date.now();
 
-// Spend is tracked as a committed/reserved ledger (see dispatch-core.ts). Only
-// committedSpendUsd is persisted; reservations are process-local, in-flight holds
-// that close the check/act window for concurrent calls within this process.
+// Spend is tracked as a committed/reserved ledger (see dispatch-core.ts). Both
+// committedSpendUsd and active pending_reservations are persisted inside the
+// shared locked state file so concurrent MCP processes enforce one spend ceiling.
 const ledger = newLedger();
 
 async function acquireLock(): Promise<() => Promise<void>> {
-  const deadline = Date.now() + LOCK_WAIT_MS;
-  while (true) {
-    try {
-      // `wx` = O_CREAT | O_EXCL. Fails with EEXIST when another process holds the lock.
-      const fh = await fs.open(LOCK_FILE, "wx");
-      await fh.writeFile(`${process.pid}\n${Date.now()}\n`);
-      await fh.close();
-      return async () => {
-        try {
-          await fs.unlink(LOCK_FILE);
-        } catch {
-          // Release is best-effort; a stale lockfile is recoverable on next acquire.
-        }
-      };
-    } catch (err: unknown) {
-      const code = (err as NodeJS.ErrnoException | undefined)?.code;
-      if (code !== "EEXIST") throw err;
-
-      // Break a stale lock whose mtime is older than LOCK_STALE_MS. Prevents
-      // a crashed MCP instance from deadlocking future instances.
-      try {
-        const stat = await fs.stat(LOCK_FILE);
-        if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
-          await fs.unlink(LOCK_FILE);
-          continue;
-        }
-      } catch {
-        // Lock disappeared between EEXIST and stat — retry acquire.
-      }
-
-      if (Date.now() >= deadline) {
-        throw new Error(
-          `openrouter-state: lock wait exceeded ${LOCK_WAIT_MS}ms`,
-        );
-      }
-      await new Promise((r) => setTimeout(r, LOCK_POLL_MS));
-    }
-  }
+  return acquireFileLock(LOCK_FILE, {
+    waitMs: LOCK_WAIT_MS,
+    pollMs: LOCK_POLL_MS,
+  });
 }
 
 async function loadState(): Promise<void> {
+  let raw: string;
   try {
-    const raw = await fs.readFile(STATE_FILE, "utf8");
-    const parsed = JSON.parse(raw) as Partial<PersistedState>;
-    if (typeof parsed.tokenBucket === "number")
-      tokenBucket = Math.min(RATE_LIMIT, parsed.tokenBucket);
-    if (typeof parsed.lastRefill === "number") lastRefill = parsed.lastRefill;
-    if (typeof parsed.cumulativeSpendUsd === "number")
-      // Monotonic merge: a same-user local process (or a rolled-back state file)
-      // cannot lower the committed ledger to reclaim budget.
-      mergeCommittedMonotonic(ledger, parsed.cumulativeSpendUsd);
+    raw = await fs.readFile(STATE_FILE, "utf8");
   } catch (err: unknown) {
     const code = (err as NodeJS.ErrnoException | undefined)?.code;
-    if (code !== "ENOENT") {
-      console.error(
-        `openrouter-state: failed to load ${STATE_FILE} — starting fresh:`,
-        err,
-      );
+    if (code === "ENOENT") {
+      // Brand-new nonexistent state file: cleanly initialize v2 defaults and
+      // prune any dead local entries.
+      prunePendingReservations(ledger);
+      return;
     }
-    // Missing file is normal on first run; any other error falls back to defaults.
+    throw new StateCorruptPendingReservationsError(
+      `Failed to read persisted state file (${code ?? "unknown error"}); failing closed without overwriting damaged state.`,
+    );
   }
+
+  const parsed = parsePersistedState(raw);
+  if (parsed.tokenBucket !== undefined) {
+    tokenBucket = Math.min(RATE_LIMIT, parsed.tokenBucket);
+  }
+  if (parsed.lastRefill !== undefined) {
+    lastRefill = parsed.lastRefill;
+  }
+  // Monotonic merge: a same-user local process (or a rolled-back state file)
+  // cannot lower the committed ledger to reclaim budget.
+  mergeCommittedMonotonic(ledger, parsed.cumulativeSpendUsd);
+  replacePendingReservations(ledger, parsed.pending_reservations);
+  prunePendingReservations(ledger);
 }
 
 async function saveState(): Promise<void> {
+  prunePendingReservations(ledger);
   const payload: PersistedState = {
+    state_schema_version: STATE_SCHEMA_VERSION,
     tokenBucket,
     lastRefill,
-    // Persist only committed spend. Outstanding reservations are process-local
-    // and would be double-counted if shared; they reconcile to committed on
-    // call completion.
     cumulativeSpendUsd: ledger.committedSpendUsd,
+    pending_reservations: { ...ledger.pendingReservations },
     updatedAt: new Date().toISOString(),
   };
-  const tmp = `${STATE_FILE}.tmp.${process.pid}`;
+  const tmp = `${STATE_FILE}.tmp.${process.pid}.${Date.now()}`;
   await fs.writeFile(tmp, JSON.stringify(payload, null, 2), { mode: 0o600 });
   await fs.rename(tmp, STATE_FILE);
 }
 
-async function withStateLock<T>(fn: () => Promise<T> | T): Promise<T> {
+async function withStateLock<T>(
+  fn: () => Promise<T> | T,
+  options?: { mode?: StateLockMode },
+): Promise<T> {
   await fs.mkdir(STATE_DIR, { recursive: true, mode: 0o700 });
   const release = await acquireLock();
   try {
-    await loadState();
+    if (options?.mode !== "reconcile") {
+      await loadState();
+      const out = await fn();
+      await saveState();
+      return out;
+    }
+
+    // Reconcile mode (finally block of an already-admitted call):
+    // If disk state is valid, run the normal load -> reconcile -> save path.
+    // If disk state was damaged externally while this request was in flight,
+    // NEVER silently wipe or normalize `pending_reservations` to `{}`: preserve
+    // the damaged `pending_reservations` field (or its absence) verbatim while
+    // monotonically recording any actual committed spend increase.
+    let rawBefore: string | undefined;
+    let diskCorrupt = false;
+    try {
+      await loadState();
+    } catch (err: unknown) {
+      if (!(err instanceof StateCorruptPendingReservationsError)) {
+        throw err;
+      }
+      diskCorrupt = true;
+      try {
+        rawBefore = await fs.readFile(STATE_FILE, "utf8");
+      } catch {
+        rawBefore = undefined;
+      }
+    }
+
+    let preservedObj: Record<string, unknown> | undefined;
+    if (diskCorrupt && rawBefore !== undefined) {
+      try {
+        const parsed = JSON.parse(rawBefore) as unknown;
+        if (
+          parsed !== null &&
+          typeof parsed === "object" &&
+          !Array.isArray(parsed) &&
+          typeof (parsed as Record<string, unknown>).cumulativeSpendUsd ===
+            "number" &&
+          Number.isFinite(
+            (parsed as Record<string, unknown>).cumulativeSpendUsd,
+          ) &&
+          ((parsed as Record<string, unknown>).cumulativeSpendUsd as number) >=
+            0
+        ) {
+          preservedObj = parsed as Record<string, unknown>;
+          mergeCommittedMonotonic(
+            ledger,
+            preservedObj.cumulativeSpendUsd as number,
+          );
+        }
+      } catch {
+        preservedObj = undefined;
+      }
+    }
+
+    const committedBefore = ledger.committedSpendUsd;
     const out = await fn();
-    await saveState();
+
+    if (!diskCorrupt) {
+      await saveState();
+      return out;
+    }
+
+    if (preservedObj && ledger.committedSpendUsd > committedBefore) {
+      const mergedSpend = Math.max(
+        preservedObj.cumulativeSpendUsd as number,
+        ledger.committedSpendUsd,
+      );
+      if (mergedSpend > (preservedObj.cumulativeSpendUsd as number)) {
+        preservedObj.cumulativeSpendUsd = mergedSpend;
+        preservedObj.updatedAt = new Date().toISOString();
+        const tmp = `${STATE_FILE}.tmp.${process.pid}.${Date.now()}`;
+        await fs.writeFile(tmp, JSON.stringify(preservedObj, null, 2), {
+          mode: 0o600,
+        });
+        await fs.rename(tmp, STATE_FILE);
+      }
+    }
     return out;
   } finally {
     await release();
@@ -167,7 +225,18 @@ function tryAcquireInMemory(): boolean {
 }
 
 // Prime from disk on startup so a restart inherits the ongoing budget.
-await withStateLock(async () => {});
+// If an existing state file is corrupt, preserve it untouched (do NOT wipe or
+// crash on startup) so paid admissions fail closed with
+// `state_corrupt_pending_reservations`.
+try {
+  await withStateLock(async () => {});
+} catch (err: unknown) {
+  if (err instanceof StateCorruptPendingReservationsError) {
+    console.error(`openrouter-state: ${err.message}`);
+  } else {
+    throw err;
+  }
+}
 
 const server = new McpServer({
   name: "openrouter-dispatch",
@@ -178,145 +247,17 @@ server.tool(
   "review_with_model",
   "Dispatch a review prompt to a model via OpenRouter",
   buildInputSchema(config),
-  async ({ model_id, prompt, system_prompt, max_tokens }: DispatchInput) => {
-    // Admission, rate token, AND cost reservation all happen inside ONE lock.
-    // Reserving the estimate here (not after the network call) closes the
-    // check/act window: concurrent admissions each see prior reservations, so
-    // they cannot collectively overshoot the ceiling by in-flight concurrency.
-    const estimate = config.estimatedCallCostUsd;
-    const acquired = await withStateLock(() => {
-      const admit = admitAndReserve(ledger, SPEND_CEILING, estimate);
-      if (!admit.ok) {
-        return { ok: false as const, kind: "spend" as const };
-      }
-      if (!tryAcquireInMemory()) {
-        // Roll back the reservation we just took — the call won't proceed.
-        // Debiting 0 actual releases the held reservation and leaves committed
-        // spend unchanged, so a rate-limited call costs no budget.
-        reconcile(ledger, estimate, 0, CEILING_ENABLED);
-        return { ok: false as const, kind: "rate" as const };
-      }
-      return { ok: true as const };
-    });
-
-    if (!acquired.ok && acquired.kind === "rate") {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: JSON.stringify({
-              error: "rate_limited",
-              message: `Rate limit exceeded (${RATE_LIMIT}/min). Try again shortly.`,
-            }),
-          },
-        ],
-        isError: true,
-      };
-    }
-
-    if (!acquired.ok && acquired.kind === "spend") {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: JSON.stringify({
-              error: "spend_ceiling_exceeded",
-              message: `Cumulative spend $${ledger.committedSpendUsd.toFixed(4)} (+ reserved) >= ceiling $${SPEND_CEILING}`,
-            }),
-          },
-        ],
-        isError: true,
-      };
-    }
-
-    // From here the reservation is held; it MUST be reconciled on every exit
-    // path below so a thrown error or HTTP failure never leaks a reservation.
-    let actualCost: number | undefined;
-    try {
-      const startMs = Date.now();
-      const messages: Array<{ role: string; content: string }> = [];
-      if (system_prompt)
-        messages.push({ role: "system", content: system_prompt });
-      messages.push({ role: "user", content: prompt });
-
-      const resp = await fetch(
-        "https://openrouter.ai/api/v1/chat/completions",
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${API_KEY}`,
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/sylveste-ai/sylveste",
-            "X-Title": "FluxBench Qualification",
-          },
-          body: JSON.stringify({ model: model_id, messages, max_tokens }),
-        },
-      );
-
-      const latencyMs = Date.now() - startMs;
-
-      if (!resp.ok) {
-        // The request reached OpenRouter and may have been (partially) billed;
-        // leave actualCost undefined so reconcile debits the conservative
-        // estimate rather than zero.
-        const body = await resp.text();
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify({
-                error: `openrouter_${resp.status}`,
-                message: body.slice(0, 500),
-                latency_ms: latencyMs,
-              }),
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      const data = (await resp.json()) as {
-        choices: Array<{ message: { content: string } }>;
-        usage?: {
-          prompt_tokens: number;
-          completion_tokens: number;
-          total_cost?: number;
-        };
-        model: string;
-      };
-
-      const tokensUsed =
-        (data.usage?.prompt_tokens ?? 0) +
-        (data.usage?.completion_tokens ?? 0);
-      // A response WITHOUT a usable total_cost is still billed — leave
-      // actualCost undefined so reconcile() debits the conservative estimate,
-      // never zero (which would drift the ceiling upward over time).
-      const rawCost = data.usage?.total_cost;
-      if (typeof rawCost === "number" && Number.isFinite(rawCost) && rawCost >= 0) {
-        actualCost = rawCost;
-      }
-
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: JSON.stringify({
-              content: data.choices[0]?.message?.content ?? "",
-              model: data.model,
-              tokens_used: tokensUsed,
-              latency_ms: latencyMs,
-            }),
-          },
-        ],
-      };
-    } finally {
-      // Always release the reservation and debit the actual (or conservative)
-      // cost, regardless of how the call exited.
-      await withStateLock(() => {
-        reconcile(ledger, estimate, actualCost, CEILING_ENABLED);
-      });
-    }
-  },
+  async (input: DispatchInput) =>
+    executeOpenRouterReview({
+      getEnv: () => process.env,
+      config,
+      input,
+      ledger,
+      rateLimit: RATE_LIMIT,
+      withStateLock,
+      tryAcquireRateToken: tryAcquireInMemory,
+      fetchImpl: fetch,
+    }),
 );
 
 const transport = new StdioServerTransport();
