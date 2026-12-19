@@ -25,12 +25,12 @@ Execute these five phases in order. Adapt depth based on the mode (see Depth Mod
 
 For each sub-query, dispatch searches to the routed sources:
 
-- **Web search** — call `interject_search` (interject plugin) or `web_search_exa` (interflux/exa MCP):
+- **Web search** — call `web_search_exa` (`interflux`'s `exa` MCP server), falling back to built-in `WebSearch` when `EXA_API_KEY` is not configured:
   ```
-  mcp tool: interject_search
-  args: { "query": "<sub_query>", "source": "exa", "max_results": 10 }
+  mcp tool: web_search_exa
+  args: { "query": "<sub_query>", "numResults": 10 }
   ```
-- **Academic** — call `interject_search` with `"source": "arxiv"`.
+- **Academic** — search arXiv via `web_search_exa` (e.g., `site:arxiv.org <sub_query>`), `WebFetch` against `https://export.arxiv.org/api/query?search_query=all:<url_encoded_query>&max_results=10`, or built-in `WebSearch`.
 - **Knowledge base** — call `interknow_qmd__search` or `interknow_qmd__vector_search` (interknow plugin) for local knowledge.
 - **Cached results** — check `intercache` if available to avoid redundant fetches.
 
@@ -111,8 +111,8 @@ Default: `balanced` unless the planner recommends otherwise.
 |-----------------|------|-----------|
 | interflux/interdeep MCP | Content extraction & report compilation (`INTERDEEP_ALLOW_MCP=1`, or legacy `interdeep` shim) | optional |
 | interflux/intersynth agents | Synthesis passes (`interflux:synthesize-research`, or legacy `intersynth` shim) | optional |
-| interflux/exa | Web search via Exa | optional |
-| interject | Search providers (Exa, arXiv, HN, GitHub) | recommended |
+| interflux/exa | Web and academic search via `web_search_exa` (falls back to `WebSearch`) | optional |
+| context7 | Official library and framework documentation | optional |
 | interknow | Knowledge base storage and retrieval | optional |
 | intercache | Result caching to avoid redundant fetches | optional |
 | interlens | Thinking gap detection and lens analysis | optional |

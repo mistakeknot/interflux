@@ -283,6 +283,33 @@ def test_research_command_and_deep_research_skill_canonical_and_shim_refs():
     assert "INTERDEEP_ALLOW_MCP=1" in contract
 
 
+def test_deep_research_skill_and_active_surfaces_exclude_retired_interject():
+    """deep-research and active surfaces must not invoke retired interject_search
+    or list retired interject as a recommended companion."""
+    skill = (ROOT / "skills" / "deep-research" / "SKILL.md").read_text(encoding="utf-8")
+
+    assert not re.search(r"\binterject_search\b", skill, re.IGNORECASE), (
+        "skills/deep-research/SKILL.md must not invoke retired interject_search"
+    )
+    assert not re.search(r"^\|\s*interject\s*\|", skill, re.MULTILINE | re.IGNORECASE), (
+        "skills/deep-research/SKILL.md must not list retired interject as a companion"
+    )
+    assert not re.search(r"\binterject\b", skill, re.IGNORECASE), (
+        "skills/deep-research/SKILL.md must not reference retired interject"
+    )
+    assert "web_search_exa" in skill
+    assert "WebSearch" in skill
+    assert "export.arxiv.org/api/query" in skill
+
+    offenders: list[str] = []
+    for subdir in ("skills", "agents", "commands"):
+        for path in sorted((ROOT / subdir).rglob("*.md")):
+            text = path.read_text(encoding="utf-8")
+            if re.search(r"\binterject_search\b", text, re.IGNORECASE):
+                offenders.append(str(path.relative_to(ROOT)))
+    assert not offenders, f"active markdown surfaces still invoke interject_search: {offenders}"
+
+
 # ---------------------------------------------------------------------------
 # VERDICT_LIB resolver behavioral edge-case tests
 # ---------------------------------------------------------------------------
