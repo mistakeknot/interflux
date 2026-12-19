@@ -1,7 +1,7 @@
 {
   "name": "interflux",
   "version": "0.3.3",
-  "description": "Multi-agent review and research with scored triage, domain detection, content slicing, intermediate finding sharing, knowledge injection, and lazy-loaded Pollard modules (agent-native-architecture, intertrace, dialectic, interpeer-engine). 20 agents (12 core review + 5 research + 1 melange worker + 2 lazy module specialists), 10 commands (incl. flux-melange, agent-native-audit, interpeer), 7 skills (flux-engine, flux-review-engine, flux-melange-engine, agent-native-architecture, dialectic, interpeer-engine, intertrace), 2 MCP servers (exa, openrouter-dispatch). Companion plugin for Clavain.",
+  "description": "Multi-agent review and research with scored triage, domain detection, content slicing, intermediate finding sharing, knowledge injection, and lazy-loaded Pollard modules (agent-native-architecture, intertrace, dialectic, interpeer-engine, deep-research, intersynth). 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 11 commands (incl. flux-melange, agent-native-audit, interpeer, research), 8 skills (flux-engine, flux-review-engine, flux-melange-engine, agent-native-architecture, deep-research, dialectic, interpeer-engine, intertrace), 3 MCP servers (interdeep [opt-in], exa, openrouter-dispatch). Companion plugin for Clavain.",
   "author": {
     "name": "mistakeknot"
   },
@@ -22,6 +22,9 @@
     "intertrace",
     "dialectic",
     "interpeer",
+    "deep-research",
+    "synthesis",
+    "verdict",
     "pollard"
   ],
   "skills": [
@@ -29,6 +32,7 @@
     "./skills/flux-review-engine",
     "./skills/flux-melange-engine",
     "./skills/agent-native-architecture",
+    "./skills/deep-research",
     "./skills/dialectic",
     "./skills/interpeer-engine",
     "./skills/intertrace"
@@ -43,12 +47,19 @@
     "./commands/flux-melange.md",
     "./commands/flux-research.md",
     "./commands/flux-review.md",
-    "./commands/interpeer.md"
+    "./commands/interpeer.md",
+    "./commands/research.md"
   ],
   "agents": [
     "./agents/melange-worker.md",
     "./agents/modules/agent-native-reviewer.md",
     "./agents/modules/fd-integration.md",
+    "./agents/modules/report-compiler.md",
+    "./agents/modules/research-planner.md",
+    "./agents/modules/source-evaluator.md",
+    "./agents/modules/synthesize-documents.md",
+    "./agents/modules/synthesize-research.md",
+    "./agents/modules/synthesize-review.md",
     "./agents/research/best-practices-researcher.md",
     "./agents/research/framework-docs-researcher.md",
     "./agents/research/git-history-analyzer.md",
@@ -68,6 +79,14 @@
     "./agents/review/fd-user-product.md"
   ],
   "mcpServers": {
+    "interdeep": {
+      "type": "stdio",
+      "command": "${CLAUDE_PLUGIN_ROOT}/scripts/launch-interdeep.sh",
+      "args": [],
+      "env": {
+        "INTERDEEP_ALLOW_MCP": "${INTERDEEP_ALLOW_MCP}"
+      }
+    },
     "exa": {
       "type": "stdio",
       "command": "${CLAUDE_PLUGIN_ROOT}/scripts/launch-exa.sh",

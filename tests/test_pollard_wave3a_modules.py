@@ -111,18 +111,20 @@ def _mk_tracer_libs(base: Path, libs: tuple[str, ...] = ("trace-events.sh", "tra
 def test_modules_registry_schema_and_four_zero_mcp_lazy_modules():
     data = _load_modules()
     assert data["schema_version"] == "pollard-modules/0.1"
-    assert data["wave"] == "wave-3a"
+    assert data["wave"] in ("wave-3a", "wave-3a+3b")
     assert data["host_plugin"] == "interflux"
     assert data["planned_cutover_plugin"] == "pollard"
     assert "mk-f313.18" in data["retirement_gate"]
 
     modules = data["modules"]
-    assert tuple(m["id"] for m in modules) == EXPECTED_MODULE_IDS
+    wave3a_modules = [m for m in modules if m["id"] in EXPECTED_MODULE_IDS]
+    assert tuple(m["id"] for m in wave3a_modules) == EXPECTED_MODULE_IDS
 
     seen_legacy: set[str] = set()
     seen_canonical: set[str] = set()
     for mod in modules:
-        assert mod["mcp_servers"] == [], f"{mod['id']} must be zero-MCP"
+        if mod["id"] in EXPECTED_MODULE_IDS:
+            assert mod["mcp_servers"] == [], f"{mod['id']} must be zero-MCP"
         assert mod["eager_load"] is False, f"{mod['id']} must be lazy-loaded"
         assert mod["retirement_status"] == "active-compat-shim"
         assert re.fullmatch(r"[0-9a-f]{40}", mod["source_commit"]), (
@@ -223,7 +225,10 @@ def test_host_name_resolution_contracts_for_skills_commands_and_agents():
             )
             fm, body = _parse_frontmatter(agent_md)
             assert isinstance(fm, dict) and fm.get("name") == agent["name"]
-            assert fm.get("model") == "sonnet"
+            if mod["id"] in EXPECTED_MODULE_IDS:
+                assert fm.get("model") == "sonnet"
+            else:
+                assert fm.get("model") in ("haiku", "sonnet", "opus")
             assert len(body.strip()) > 50
 
             # Claude Code registers agents as <plugin>:<frontmatter name> (never <plugin>:<subdir>:<name>).
@@ -331,8 +336,8 @@ def test_contract_and_repo_docs_match_wave3a_counts_and_host_names():
 
     for doc_name in ("README.md", "AGENTS.md", "CLAUDE.md"):
         doc = (ROOT / doc_name).read_text(encoding="utf-8")
-        assert "20 " in doc and "10 " in doc and "7 " in doc, (
-            f"{doc_name} should reflect 20 agents, 10 commands, and 7 skills"
+        assert "26 " in doc and "11 " in doc and "8 " in doc, (
+            f"{doc_name} should reflect 26 agents, 11 commands, and 8 skills"
         )
 
 

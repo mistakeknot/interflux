@@ -80,18 +80,27 @@ MODULE_AGENT_FILES = _get_module_agent_files(
 
 
 def test_module_agent_count(agents_dir):
-    """Lazy-loaded specialist module agent count matches Wave 3a fold."""
+    """Lazy-loaded specialist module agent count matches Wave 3a+3b fold."""
     module_files = _get_module_agent_files(agents_dir)
-    assert len(module_files) == 2, (
-        f"Expected 2 module agents, found {len(module_files)}: "
+    assert len(module_files) == 8, (
+        f"Expected 8 module agents, found {len(module_files)}: "
         f"{[f.stem for f in module_files]}"
     )
 
 
 def test_module_agents_present(agents_dir):
-    """All Wave 3a folded module specialist agents exist."""
+    """All Wave 3a+3b folded module specialist agents exist."""
     modules_dir = agents_dir / "modules"
-    for name in ("agent-native-reviewer", "fd-integration"):
+    for name in (
+        "agent-native-reviewer",
+        "fd-integration",
+        "research-planner",
+        "source-evaluator",
+        "report-compiler",
+        "synthesize-review",
+        "synthesize-research",
+        "synthesize-documents",
+    ):
         assert (modules_dir / f"{name}.md").exists(), f"Missing module agent: {name}"
 
 
