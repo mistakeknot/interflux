@@ -24,13 +24,13 @@ These agents are provided by the Clavain plugin. They auto-detect project docume
 
 | Agent | subagent_type | Domain |
 |-------|--------------|--------|
-| fd-architecture | interflux:review:fd-architecture | Module boundaries, coupling, patterns, anti-patterns, complexity |
-| fd-safety | interflux:review:fd-safety | Threats, credentials, trust boundaries, deploy risk, rollback |
-| fd-correctness | interflux:review:fd-correctness | Data consistency, race conditions, transactions, async bugs |
-| fd-quality | interflux:review:fd-quality | Naming, conventions, test approach, language-specific idioms |
-| fd-user-product | interflux:review:fd-user-product | User flows, UX friction, value prop, scope, missing edge cases |
-| fd-performance | interflux:review:fd-performance | Bottlenecks, resource usage, algorithmic complexity, scaling |
-| fd-game-design | interflux:review:fd-game-design | Balance, pacing, player psychology, feedback loops, emergent behavior |
+| fd-architecture | interflux:fd-architecture | Module boundaries, coupling, patterns, anti-patterns, complexity |
+| fd-safety | interflux:fd-safety | Threats, credentials, trust boundaries, deploy risk, rollback |
+| fd-correctness | interflux:fd-correctness | Data consistency, race conditions, transactions, async bugs |
+| fd-quality | interflux:fd-quality | Naming, conventions, test approach, language-specific idioms |
+| fd-user-product | interflux:fd-user-product | User flows, UX friction, value prop, scope, missing edge cases |
+| fd-performance | interflux:fd-performance | Bottlenecks, resource usage, algorithmic complexity, scaling |
+| fd-game-design | interflux:fd-game-design | Balance, pacing, player psychology, feedback loops, emergent behavior |
 
 ### Cognitive Agents (interflux — document review only)
 
@@ -38,11 +38,11 @@ These agents review documents for cognitive blind spots using analytical lenses 
 
 | Agent | subagent_type | Domain |
 |-------|--------------|--------|
-| fd-systems | interflux:review:fd-systems | Feedback loops, emergence, systems dynamics, causal reasoning |
-| fd-decisions | interflux:review:fd-decisions | Decision traps, cognitive biases, uncertainty, strategic paradoxes |
-| fd-people | interflux:review:fd-people | Trust dynamics, power structures, communication, team culture |
-| fd-resilience | interflux:review:fd-resilience | Antifragility, creative constraints, resource dynamics, innovation |
-| fd-perception | interflux:review:fd-perception | Mental models, information quality, temporal reasoning, sensemaking |
+| fd-systems | interflux:fd-systems | Feedback loops, emergence, systems dynamics, causal reasoning |
+| fd-decisions | interflux:fd-decisions | Decision traps, cognitive biases, uncertainty, strategic paradoxes |
+| fd-people | interflux:fd-people | Trust dynamics, power structures, communication, team culture |
+| fd-resilience | interflux:fd-resilience | Antifragility, creative constraints, resource dynamics, innovation |
+| fd-perception | interflux:fd-perception | Mental models, information quality, temporal reasoning, sensemaking |
 
 **Category**: `cognitive` (distinct from `technical` in triage table). When MCP tools from interlens-mcp are available, these agents enhance their review with dynamic lens search.
 
@@ -87,10 +87,10 @@ Review agents can invoke these for targeted lookups during review. The flux-driv
 
 | Agent | subagent_type | Focus |
 |-------|--------------|-------|
-| best-practices-researcher | interflux:research:best-practices-researcher | Industry standards, community patterns, deprecation checks |
-| framework-docs-researcher | interflux:research:framework-docs-researcher | Official library docs, version constraints, API references |
-| git-history-analyzer | interflux:research:git-history-analyzer | Code evolution, blame, contributor mapping |
-| learnings-researcher | interflux:research:learnings-researcher | Past solutions from docs/solutions/ |
-| repo-research-analyst | interflux:research:repo-research-analyst | Repository structure, conventions, patterns |
+| best-practices-researcher | interflux:best-practices-researcher | Industry standards, community patterns, deprecation checks |
+| framework-docs-researcher | interflux:framework-docs-researcher | Official library docs, version constraints, API references |
+| git-history-analyzer | interflux:git-history-analyzer | Code evolution, blame, contributor mapping |
+| learnings-researcher | interflux:learnings-researcher | Past solutions from docs/solutions/ |
+| repo-research-analyst | interflux:repo-research-analyst | Repository structure, conventions, patterns |
 
 **Note:** These agents are NOT scored or selected as part of flux-drive triage. They are support agents available on-demand during review, not review agents themselves.

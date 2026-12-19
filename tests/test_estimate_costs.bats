@@ -81,7 +81,7 @@ agents:
     roles: [fd-safety]
     runtime:
       mode: subagent
-      subagent_type: "interflux:review:fd-safety"
+      subagent_type: "interflux:fd-safety"
     models:
       preferred: sonnet
       supported: [sonnet, opus]

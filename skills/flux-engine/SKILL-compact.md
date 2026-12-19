@@ -246,23 +246,23 @@ Options: Approve, Launch all (override budget), Edit selection, Cancel.
 
 | Agent | subagent_type | Domain |
 |-------|--------------|--------|
-| fd-architecture | interflux:review:fd-architecture | Boundaries, coupling, patterns, complexity |
-| fd-safety | interflux:review:fd-safety | Threats, credentials, trust, deploy risk |
-| fd-correctness | interflux:review:fd-correctness | Data consistency, races, transactions |
-| fd-quality | interflux:review:fd-quality | Naming, conventions, tests, idioms |
-| fd-user-product | interflux:review:fd-user-product | User flows, UX, value prop, scope |
-| fd-performance | interflux:review:fd-performance | Bottlenecks, resources, algorithmic complexity |
-| fd-game-design | interflux:review:fd-game-design | Balance, pacing, feedback loops, emergent behavior |
+| fd-architecture | interflux:fd-architecture | Boundaries, coupling, patterns, complexity |
+| fd-safety | interflux:fd-safety | Threats, credentials, trust, deploy risk |
+| fd-correctness | interflux:fd-correctness | Data consistency, races, transactions |
+| fd-quality | interflux:fd-quality | Naming, conventions, tests, idioms |
+| fd-user-product | interflux:fd-user-product | User flows, UX, value prop, scope |
+| fd-performance | interflux:fd-performance | Bottlenecks, resources, algorithmic complexity |
+| fd-game-design | interflux:fd-game-design | Balance, pacing, feedback loops, emergent behavior |
 
 **Cognitive Agents** (document review only — `.md`/`.txt` or inline `text` inputs, NEVER code/diff):
 
 | Agent | subagent_type | Domain |
 |-------|--------------|--------|
-| fd-systems | interflux:review:fd-systems | Feedback loops, emergence, systems dynamics |
-| fd-decisions | interflux:review:fd-decisions | Decision traps, biases, uncertainty, paradoxes |
-| fd-people | interflux:review:fd-people | Trust, power, communication, team culture |
-| fd-resilience | interflux:review:fd-resilience | Antifragility, constraints, resource dynamics |
-| fd-perception | interflux:review:fd-perception | Mental models, information quality, sensemaking |
+| fd-systems | interflux:fd-systems | Feedback loops, emergence, systems dynamics |
+| fd-decisions | interflux:fd-decisions | Decision traps, biases, uncertainty, paradoxes |
+| fd-people | interflux:fd-people | Trust, power, communication, team culture |
+| fd-resilience | interflux:fd-resilience | Antifragility, constraints, resource dynamics |
+| fd-perception | interflux:fd-perception | Mental models, information quality, sensemaking |
 
 **Project Agents:** `.claude/agents/fd-*.md` — use `subagent_type: general-purpose`, paste file content as prompt.
 
