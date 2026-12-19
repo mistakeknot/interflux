@@ -32,7 +32,6 @@ For each sub-query, dispatch searches to the routed sources:
   ```
 - **Academic** — search arXiv via `web_search_exa` (e.g., `site:arxiv.org <sub_query>`), `WebFetch` against `https://export.arxiv.org/api/query?search_query=all:<url_encoded_query>&max_results=10`, or built-in `WebSearch`.
 - **Knowledge base** — call `interknow_qmd__search` or `interknow_qmd__vector_search` (interknow plugin) for local knowledge.
-- **Cached results** — check `intercache` if available to avoid redundant fetches.
 
 Collect URLs and snippets from all search results.
 
@@ -57,14 +56,9 @@ If neither `interflux`'s opt-in `interdeep` MCP server (`INTERDEEP_ALLOW_MCP=1`)
 
 ### Phase 4: Synthesize
 
-1. If interlens is available, call `detect_thinking_gaps` to identify blind spots:
-   ```
-   mcp tool: detect_thinking_gaps
-   args: { "context": "<research summary so far>" }
-   ```
-2. If gaps are found and depth mode is `deep`, run additional searches targeting the gaps.
-3. Pass evaluated findings to the **report-compiler** agent (`interflux:report-compiler`; legacy shim: `interdeep:report-compiler`).
-4. Alternatively, call `compile_report` (`interdeep` MCP tool) for a structured markdown report:
+1. If gaps or contradictions remain in `deep` mode, run one targeted gap-closing search pass.
+2. Pass evaluated findings to the **report-compiler** agent (`interflux:report-compiler`; legacy shim: `interdeep:report-compiler`).
+3. Alternatively, call `compile_report` (`interdeep` MCP tool) for a structured markdown report:
    ```
    mcp tool: compile_report
    args: {
@@ -74,7 +68,7 @@ If neither `interflux`'s opt-in `interdeep` MCP server (`INTERDEEP_ALLOW_MCP=1`)
      "sources": [...]
    }
    ```
-5. For additional multi-agent synthesis passes, invoke `interflux:synthesize-research` (legacy shim: `intersynth:synthesize-research`).
+4. For additional multi-agent synthesis passes, invoke `interflux:synthesize-research` (legacy shim: `intersynth:synthesize-research`).
 
 ### Phase 5: Persist
 
@@ -114,8 +108,6 @@ Default: `balanced` unless the planner recommends otherwise.
 | interflux/exa | Web and academic search via `web_search_exa` (falls back to `WebSearch`) | optional |
 | context7 | Official library and framework documentation | optional |
 | interknow | Knowledge base storage and retrieval | optional |
-| intercache | Result caching to avoid redundant fetches | optional |
-| interlens | Thinking gap detection and lens analysis | optional |
 
 `deep-research` works standalone and reaches full capability with companion plugins.
 

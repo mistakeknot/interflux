@@ -4,7 +4,7 @@
 
 ## Overview
 
-Multi-agent review and research engine — 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 11 commands, 8 skills (3 core flux engines + 5 lazy Pollard module skills: agent-native-architecture, deep-research, dialectic, interpeer-engine, intertrace), 3 MCP servers (interdeep [opt-in], exa, openrouter-dispatch). Companion plugin for Clavain. Provides scored triage, LLM-based domain classification, content slicing, knowledge injection, parallel multi-agent research, and quality-tiered agent lifecycle management.
+Multi-agent review and research engine — 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 11 commands, 14 skills (6 canonical aleph-* skills: aleph-flux, aleph-peer, aleph-research, aleph-trace, aleph-dialectic, aleph-agent-arch + 8 legacy compatibility skills: flux-engine, flux-review-engine, flux-melange-engine, agent-native-architecture, deep-research, dialectic, interpeer-engine, intertrace), 3 MCP servers (interdeep [opt-in], exa, openrouter-dispatch). Companion plugin for Clavain. Provides scored triage, LLM-based domain classification, content slicing, knowledge injection, parallel multi-agent research, and quality-tiered agent lifecycle management.
 
 ## Protocol Specification
 

@@ -79,9 +79,10 @@ agents/
                      synthesize-research, synthesize-documents)
   melange-worker.md       Goal-seeking melange worker agent
   fluxbench-discover.md   Weekly model discovery agent spec
-skills/            8 skills: 3 core engines (flux-engine, flux-review-engine, flux-melange-engine)
-                     + 5 lazy-loaded Pollard module skills (agent-native-architecture, deep-research,
-                     dialectic, interpeer-engine, intertrace)
+skills/            14 skills: 6 canonical Aleph skills (aleph-flux, aleph-peer, aleph-research,
+                     aleph-trace, aleph-dialectic, aleph-agent-arch) + 8 legacy compatibility skills
+                     (flux-engine, flux-review-engine, flux-melange-engine, agent-native-architecture,
+                     deep-research, dialectic, interpeer-engine, intertrace)
 commands/          11 commands (flux-drive, flux-research, flux-review, flux-melange, flux-gen,
                      flux-explore, flux-agent, fetch-findings, agent-native-audit, interpeer, research)
 lib/               intertrace tracer libraries (trace-events.sh, trace-contracts.sh, trace-companion.sh)

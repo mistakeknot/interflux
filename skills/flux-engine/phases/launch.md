@@ -6,7 +6,7 @@ This phase respects the `MODE` parameter set in Phase 1. Steps marked **[review 
 
 Create the output directory before launching agents. Resolve to an absolute path:
 ```bash
-mkdir -p {OUTPUT_DIR}  # Must be absolute, e.g. /root/projects/Foo/docs/research/flux-drive/my-doc-name-20260404T1930
+mkdir -p {OUTPUT_DIR}  # Must be absolute, e.g. /path/to/project/docs/research/flux-drive/my-doc-name-20260404T1930
 ```
 
 **Generate the run UUID (quire-mark) FIRST.** Every artifact emitted by this run carries the same opaque identifier so synthesis can scope its globs to this run and detect cross-run contamination (a stale `.md` from a prior run on this same OUTPUT_DIR, or a foreign agent file written by another concurrent invocation). Generate once, export for child processes:
