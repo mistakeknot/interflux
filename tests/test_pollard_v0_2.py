@@ -1662,3 +1662,376 @@ def test_r2_p3_7_zero_width_cf_characters_rejected(tmp_path: Path):
     r_brief = pv.validate_record(rec_brief, record_dir=tmp_path, brief_root=tmp_path)
     assert r_brief["ok"] is False
     assert any("brief file is empty" in e for e in r_brief["errors"])
+
+
+def test_r3_n1_origin_id_contiguous_64hex_and_cf_dedup(tmp_path: Path):
+    """N1: Reject contiguous 64-hex origin_id bypasses (sha256<64hex>, file<64hex>) and normalize Cf chars in origin dedup."""
+    _, sha1 = _write_file(tmp_path / "sources", "notes/doc1.md", "1\n2\n3\n4\n")
+    _, sha2 = _write_file(tmp_path / "sources", "notes/doc2.md", "a\nb\nc\nd\n")
+
+    for bypass_oid in (
+        f"sha256{sha1}",
+        f"file{sha1}",
+        f"a{sha1}",
+        f"FILE{sha1.upper()}",
+        f"sha256{sha1[:32]}\u200b{sha1[32:]}",
+    ):
+        rec = _base_v02_record(sha1, with_counter=False, brief_ref=None, origin_id=bypass_oid)
+        r = pv.validate_record(rec, record_dir=tmp_path)
+        assert r["ok"] is False, f"expected contiguous 64-hex origin_id to fail: {bypass_oid!r}"
+        assert any("sources[0].origin_id" in e for e in r["errors"]), (bypass_oid, r["errors"])
+
+    # U+200B / Cf format characters inside or around origin_id must normalize to the same origin
+    # so they cannot inflate distinct_evidence_origins from 1 to 2.
+    rec_dedup = _base_v02_record(
+        sha1,
+        with_counter=False,
+        brief_ref=None,
+        origin_id="repo:mistakeknot/synth",
+    )
+    rec_dedup["sources"].append(
+        {
+            "id": "src-doc-2",
+            "uri": "notes/doc2.md",
+            "origin_id": "\u200b repo:mistakeknot/synth\u200b ",
+            "version": "2026-01-01",
+            "sha256": sha2,
+            "assessment": "Second file from same repo with ZWSP-padded origin_id.",
+        }
+    )
+    rec_dedup["claims"][0]["supports"] = ["src-doc-1@L1", "src-doc-2@L1"]
+    r_dedup = pv.validate_record(rec_dedup, record_dir=tmp_path)
+    assert r_dedup["ok"] is True, r_dedup["errors"]
+    assert r_dedup["accounting"]["distinct_evidence_origins"] == 1, r_dedup["accounting"]
+    assert r_dedup["accounting"]["evidence_origins"] == ["origin:repo:mistakeknot/synth"]
+
+    # Same git_repo with ZWSP-padded equivalent origin_id normalizes cleanly to 1 origin
+    repo_dir = tmp_path / "repo"
+    commit_sha, hashes = _init_synth_git_repo(
+        repo_dir,
+        {"src/a.py": b"a1\na2\na3\na4\n", "src/b.py": b"b1\nb2\nb3\nb4\n"},
+    )
+    rec_git = _git_source_record(
+        commit_sha=commit_sha,
+        blob_sha=hashes["src/a.py"],
+        git_repo="synth-repo",
+        git_path="src/a.py",
+        origin_id="repo:synth-repo",
+    )
+    rec_git["sources"].append(
+        {
+            "id": "src-doc-2",
+            "uri": f"https://example.invalid/synth-repo/blob/{commit_sha}/src/b.py",
+            "origin_id": "repo:synth-repo\u200b",
+            "version": commit_sha,
+            "sha256": hashes["src/b.py"],
+            "assessment": "Second file in same repo with trailing ZWSP on origin_id.",
+            "git_repo": "synth-repo",
+            "git_path": "src/b.py",
+        }
+    )
+    rec_git["claims"][0]["supports"] = ["src-doc-1@L1", "src-doc-2@L1"]
+    r_git = pv.validate_record(rec_git, git_repos={"synth-repo": repo_dir})
+    assert r_git["ok"] is True, r_git["errors"]
+    assert r_git["accounting"]["distinct_evidence_origins"] == 1, r_git["accounting"]
+
+
+def test_r3_n2_unreadable_git_repo_dir_returns_structured_error(tmp_path: Path):
+    """N2: Unreadable repo dir (chmod 000) under --git-root or --git-repos returns clean error without traceback."""
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        pytest.skip("chmod 000 does not restrict root")
+
+    git_root = tmp_path / "git-root"
+    repo_dir = git_root / "locked-repo"
+    commit_sha, hashes = _init_synth_git_repo(repo_dir, {"src/app.py": b"1\n2\n3\n4\n"})
+    rec = _git_source_record(
+        commit_sha=commit_sha,
+        blob_sha=hashes["src/app.py"],
+        git_repo="locked-repo",
+        git_path="src/app.py",
+    )
+    rec_path = tmp_path / "record.json"
+    rec_path.write_text(json.dumps(rec), encoding="utf-8")
+
+    os.chmod(repo_dir, 0o000)
+    try:
+        r_root = pv.validate_record(rec, git_root=git_root)
+        assert r_root["ok"] is False
+        assert r_root["sources_verified"] is False
+        assert r_root["errors"], "expected structured error for unreadable --git-root repo"
+
+        r_repos = pv.validate_record(rec, git_repos={"locked-repo": repo_dir})
+        assert r_repos["ok"] is False
+        assert r_repos["sources_verified"] is False
+        assert r_repos["errors"], "expected structured error for unreadable --git-repos repo"
+
+        for flag_args in (
+            ["--git-root", str(git_root)],
+            ["--git-repos", f"locked-repo={repo_dir}"],
+        ):
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), str(rec_path), *flag_args, "--json"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert proc.returncode == 1, (flag_args, proc.returncode, proc.stderr)
+            assert "Traceback" not in proc.stderr, proc.stderr
+            payload = json.loads(proc.stdout)
+            assert payload["ok"] is False
+            assert payload["sources_verified"] is False
+            assert payload["errors"]
+    finally:
+        os.chmod(repo_dir, 0o755)
+
+
+def test_r3_n3_core_worktree_cannot_bypass_ls_tree_symlink_check(tmp_path: Path):
+    """N3: git ls-tree --full-tree prevents core.worktree prefix shift from bypassing 120000 symlink rejection."""
+    env = {
+        "PATH": os.environ["PATH"],
+        "GIT_AUTHOR_NAME": "Synthetic Author",
+        "GIT_AUTHOR_EMAIL": "synth@example.invalid",
+        "GIT_COMMITTER_NAME": "Synthetic Committer",
+        "GIT_COMMITTER_EMAIL": "synth@example.invalid",
+        "GIT_TERMINAL_PROMPT": "0",
+    }
+    git_root = tmp_path / "git-root"
+    repo_dir = git_root / "subrepo"
+    repo_dir.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo_dir)], check=True, env=env)
+
+    # Root entry is a 120000 symlink; nested subrepo/evil.txt is a 100644 regular file.
+    (repo_dir / "evil.txt").symlink_to("target.txt")
+    (repo_dir / "subrepo").mkdir()
+    reg_bytes = b"innocent1\ninnocent2\n"
+    (repo_dir / "subrepo" / "evil.txt").write_bytes(reg_bytes)
+    subprocess.run(["git", "-C", str(repo_dir), "add", "-A"], check=True, env=env)
+    subprocess.run(
+        ["git", "-C", str(repo_dir), "commit", "-q", "-m", "worktree prefix fixture"],
+        check=True,
+        env=env,
+    )
+    commit_sha = subprocess.run(
+        ["git", "-C", str(repo_dir), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=env,
+    ).stdout.strip()
+
+    # core.worktree is resolved relative to .git (repo_dir/.git): "../.."` points to git_root
+    # so `git -C repo_dir ls-tree` without --full-tree operates under prefix `subrepo/`.
+    subprocess.run(
+        ["git", "-C", str(repo_dir), "config", "core.worktree", "../.."],
+        check=True,
+        env=env,
+    )
+
+    symlink_target_sha = hashlib.sha256(b"target.txt").hexdigest()
+    rec_sym = _git_source_record(
+        commit_sha=commit_sha,
+        blob_sha=symlink_target_sha,
+        git_repo="subrepo",
+        git_path="evil.txt",
+        supports=["src-doc-1@L1"],
+    )
+    for label, kwargs in (
+        ("--git-repos", {"git_repos": {"subrepo": repo_dir}}),
+        ("--git-root", {"git_root": git_root}),
+    ):
+        r_sym = pv.validate_record(rec_sym, **kwargs)
+        assert r_sym["ok"] is False, (label, "core.worktree bypassed 120000 symlink rejection")
+        assert r_sym["sources_verified"] is False
+        assert any("120000" in e for e in r_sym["errors"]), (label, r_sym["errors"])
+
+    # Genuine nested regular file still verifies cleanly with --full-tree.
+    rec_reg = _git_source_record(
+        commit_sha=commit_sha,
+        blob_sha=hashlib.sha256(reg_bytes).hexdigest(),
+        git_repo="subrepo",
+        git_path="subrepo/evil.txt",
+        supports=["src-doc-1@L1-L2"],
+    )
+    r_reg = pv.validate_record(rec_reg, git_repos={"subrepo": repo_dir})
+    assert r_reg["ok"] is True, r_reg["errors"]
+    assert r_reg["sources_verified"] is True
+
+
+def test_r4_p3_6_fifo_rejected_immediately_without_hang(tmp_path: Path):
+    """P3-6: FIFOs passed as record, --previous, source snapshot, or brief_ref reject immediately (<1s)."""
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("os.mkfifo not available on this platform")
+
+    import time
+
+    fifo_rec = tmp_path / "rec.fifo"
+    os.mkfifo(fifo_rec)
+
+    t0 = time.monotonic()
+    proc_rec = subprocess.run(
+        [sys.executable, str(SCRIPT), str(fifo_rec), "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=5,
+    )
+    elapsed_rec = time.monotonic() - t0
+    assert elapsed_rec < 1.0, f"FIFO input took too long ({elapsed_rec:.2f}s)"
+    assert proc_rec.returncode == 2
+    assert "Traceback" not in proc_rec.stderr
+    assert json.loads(proc_rec.stdout)["ok"] is False
+
+    # Valid record with FIFO --previous
+    _, sha = _write_file(tmp_path / "sources", "notes/doc1.md", "1\n2\n3\n4\n")
+    valid_rec = _base_v02_record(sha, with_counter=False, brief_ref=None)
+    valid_path = tmp_path / "valid.json"
+    valid_path.write_text(json.dumps(valid_rec), encoding="utf-8")
+
+    fifo_prev = tmp_path / "prev.fifo"
+    os.mkfifo(fifo_prev)
+    t1 = time.monotonic()
+    proc_prev = subprocess.run(
+        [sys.executable, str(SCRIPT), str(valid_path), "--previous", str(fifo_prev), "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=5,
+    )
+    elapsed_prev = time.monotonic() - t1
+    assert elapsed_prev < 1.0, f"FIFO --previous took too long ({elapsed_prev:.2f}s)"
+    assert proc_prev.returncode == 2
+    assert "Traceback" not in proc_prev.stderr
+    assert json.loads(proc_prev.stdout)["ok"] is False
+
+    # FIFO as pinned source snapshot and FIFO as brief_ref
+    fifo_src = tmp_path / "sources" / "notes" / "pipe.md"
+    os.mkfifo(fifo_src)
+    rec_src_fifo = _base_v02_record(sha, with_counter=False, brief_ref=None)
+    rec_src_fifo["sources"][0]["uri"] = "notes/pipe.md"
+    t2 = time.monotonic()
+    r_src = pv.validate_record(rec_src_fifo, record_dir=tmp_path)
+    assert time.monotonic() - t2 < 1.0
+    assert r_src["ok"] is False
+    assert any("not a regular file" in e for e in r_src["errors"])
+
+    fifo_brief = tmp_path / "brief.fifo"
+    os.mkfifo(fifo_brief)
+    rec_brief_fifo = _base_v02_record(sha, with_counter=False, brief_ref="brief.fifo")
+    t3 = time.monotonic()
+    r_brief = pv.validate_record(rec_brief_fifo, record_dir=tmp_path, brief_root=tmp_path)
+    assert time.monotonic() - t3 < 1.0
+    assert r_brief["ok"] is False
+    assert any("not a regular file" in e for e in r_brief["errors"])
+
+
+def test_r4_p3_12_git_file_gitdir_boundary_under_git_root(tmp_path: Path):
+    """P3-12: .git file gitdir/commondir escaping --git-root is rejected, while in-root and --git-repos worktrees pass."""
+    env = {
+        "PATH": os.environ["PATH"],
+        "GIT_AUTHOR_NAME": "Synthetic Author",
+        "GIT_AUTHOR_EMAIL": "synth@example.invalid",
+        "GIT_COMMITTER_NAME": "Synthetic Committer",
+        "GIT_COMMITTER_EMAIL": "synth@example.invalid",
+        "GIT_TERMINAL_PROMPT": "0",
+    }
+
+    outside_repo = tmp_path / "outside-repo"
+    commit_sha, hashes = _init_synth_git_repo(
+        outside_repo, {"src/secret.py": b"line1\nline2\nline3\n"}
+    )
+
+    git_root = tmp_path / "git-root"
+    git_root.mkdir()
+
+    # 1. Relative .git gitdir file escaping --git-root -> REJECTED
+    esc_rel = git_root / "esc-rel"
+    esc_rel.mkdir()
+    (esc_rel / ".git").write_text("gitdir: ../../outside-repo/.git\n", encoding="utf-8")
+    rec_rel = _git_source_record(
+        commit_sha=commit_sha,
+        blob_sha=hashes["src/secret.py"],
+        git_repo="esc-rel",
+        git_path="src/secret.py",
+        supports=["src-doc-1@L1-L2"],
+    )
+    r_rel = pv.validate_record(rec_rel, git_root=git_root)
+    assert r_rel["ok"] is False
+    assert r_rel["sources_verified"] is False
+    assert any("escapes --git-root" in e for e in r_rel["errors"]), r_rel["errors"]
+
+    # 2. Absolute .git gitdir file escaping --git-root -> REJECTED
+    esc_abs = git_root / "esc-abs"
+    esc_abs.mkdir()
+    (esc_abs / ".git").write_text(f"gitdir: {outside_repo / '.git'}\n", encoding="utf-8")
+    rec_abs = _git_source_record(
+        commit_sha=commit_sha,
+        blob_sha=hashes["src/secret.py"],
+        git_repo="esc-abs",
+        git_path="src/secret.py",
+        supports=["src-doc-1@L1-L2"],
+    )
+    r_abs = pv.validate_record(rec_abs, git_root=git_root)
+    assert r_abs["ok"] is False
+    assert r_abs["sources_verified"] is False
+    assert any("escapes --git-root" in e for e in r_abs["errors"]), r_abs["errors"]
+
+    # 3. .git file pointing to an in-root gitdir whose commondir escapes --git-root -> REJECTED
+    esc_cd = git_root / "esc-cd"
+    esc_cd.mkdir()
+    fake_gd = git_root / "fake-gd"
+    fake_gd.mkdir()
+    (fake_gd / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    (fake_gd / "commondir").write_text(f"{outside_repo / '.git'}\n", encoding="utf-8")
+    (esc_cd / ".git").write_text("gitdir: ../fake-gd\n", encoding="utf-8")
+    rec_cd = _git_source_record(
+        commit_sha=commit_sha,
+        blob_sha=hashes["src/secret.py"],
+        git_repo="esc-cd",
+        git_path="src/secret.py",
+        supports=["src-doc-1@L1-L2"],
+    )
+    r_cd = pv.validate_record(rec_cd, git_root=git_root)
+    assert r_cd["ok"] is False
+    assert any("commondir" in e and "escapes --git-root" in e for e in r_cd["errors"]), r_cd["errors"]
+
+    # 4. Real linked worktree whose parent repo is ALSO inside --git-root -> ACCEPTED
+    in_root_main = git_root / "in-main"
+    in_sha, in_hashes = _init_synth_git_repo(
+        in_root_main, {"src/app.py": b"a1\na2\na3\n"}
+    )
+    in_root_wt = git_root / "in-wt"
+    subprocess.run(
+        ["git", "-C", str(in_root_main), "worktree", "add", "-q", "--detach", str(in_root_wt)],
+        check=True,
+        env=env,
+    )
+    assert (in_root_wt / ".git").is_file()
+    rec_in_wt = _git_source_record(
+        commit_sha=in_sha,
+        blob_sha=in_hashes["src/app.py"],
+        git_repo="in-wt",
+        git_path="src/app.py",
+        supports=["src-doc-1@L1-L2"],
+    )
+    r_in_wt = pv.validate_record(rec_in_wt, git_root=git_root)
+    assert r_in_wt["ok"] is True, r_in_wt["errors"]
+    assert r_in_wt["sources_verified"] is True
+
+    # 5. Explicit --git-repos ALIAS=PATH still allows linked worktrees pointing to outside parent repo -> ACCEPTED
+    ext_wt = tmp_path / "ext-wt"
+    subprocess.run(
+        ["git", "-C", str(outside_repo), "worktree", "add", "-q", "--detach", str(ext_wt)],
+        check=True,
+        env=env,
+    )
+    assert (ext_wt / ".git").is_file()
+    rec_ext_wt = _git_source_record(
+        commit_sha=commit_sha,
+        blob_sha=hashes["src/secret.py"],
+        git_repo="ext-wt",
+        git_path="src/secret.py",
+        supports=["src-doc-1@L1-L2"],
+    )
+    r_ext_wt = pv.validate_record(rec_ext_wt, git_repos={"ext-wt": ext_wt})
+    assert r_ext_wt["ok"] is True, r_ext_wt["errors"]
+    assert r_ext_wt["sources_verified"] is True

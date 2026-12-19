@@ -58,7 +58,7 @@ ABBREV_RE = re.compile(
     r")"
 )
 MULTI_SENTENCE_RE = re.compile(r"""[.!?]["'\)\]\u201d\u2019]*\s+\S""")
-EMBEDDED_SHA256_RE = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])")
+EMBEDDED_SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
 MAX_ATOMIC_CLAIM_CHARS = 280
 GIT_SUBPROCESS_TIMEOUT_SECS = 15
 MAX_GIT_BLOB_BYTES = 16 * 1024 * 1024  # 16 MiB hard cap
@@ -190,19 +190,49 @@ def _reject_non_finite(token: str) -> Any:
     raise StrictJSONError(f"non-finite JSON numeric constant rejected: {token!r}")
 
 
+def _read_regular_file_nonblocking(path: Path, max_bytes: int) -> bytes:
+    """Read a regular file up to max_bytes without blocking on FIFOs/devices/sockets."""
+    st = os.stat(path)
+    if not stat.S_ISREG(st.st_mode):
+        raise OSError(f"not a regular file: {path}")
+    if st.st_size > max_bytes:
+        raise ValueError(
+            f"file {path} size {st.st_size} bytes exceeds maximum {max_bytes} bytes"
+        )
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(str(path), flags)
+    try:
+        fst = os.fstat(fd)
+        if not stat.S_ISREG(fst.st_mode):
+            raise OSError(f"not a regular file: {path}")
+        if fst.st_size > max_bytes:
+            raise ValueError(
+                f"file {path} size {fst.st_size} bytes exceeds maximum {max_bytes} bytes"
+            )
+        with os.fdopen(fd, "rb") as fh:
+            fd = -1
+            raw_bytes = fh.read(max_bytes + 1)
+    finally:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+    if len(raw_bytes) > max_bytes:
+        raise ValueError(
+            f"file {path} exceeds maximum {max_bytes} bytes"
+        )
+    return raw_bytes
+
+
 def load_strict_json(path: Path) -> Any:
-    """Read UTF-8 JSON fail-closed: rejects duplicate keys, NaN, huge ints, deep recursion."""
-    st = path.stat()
-    if st.st_size > MAX_SOURCE_FILE_BYTES:
-        raise StrictJSONError(
-            f"JSON file {path} size {st.st_size} bytes exceeds maximum {MAX_SOURCE_FILE_BYTES} bytes"
-        )
-    with path.open("rb") as fh:
-        raw_bytes = fh.read(MAX_SOURCE_FILE_BYTES + 1)
-    if len(raw_bytes) > MAX_SOURCE_FILE_BYTES:
-        raise StrictJSONError(
-            f"JSON file {path} exceeds maximum {MAX_SOURCE_FILE_BYTES} bytes"
-        )
+    """Read UTF-8 JSON fail-closed: rejects FIFOs/non-regular files, duplicate keys, NaN, huge ints, deep recursion."""
+    try:
+        raw_bytes = _read_regular_file_nonblocking(path, MAX_SOURCE_FILE_BYTES)
+    except ValueError as exc:
+        raise StrictJSONError(f"JSON {exc}") from exc
+    except OSError as exc:
+        raise StrictJSONError(f"cannot read regular JSON file {path}: {exc}") from exc
     raw = raw_bytes.decode("utf-8")
     try:
         return json.loads(
@@ -219,6 +249,13 @@ def load_strict_json(path: Path) -> Any:
 def _strip_cf(text: str) -> str:
     """Remove Unicode Cf (format) characters such as ZWSP, BOM, and word joiners."""
     return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+
+
+def _normalize_origin_id(raw_oid: Any) -> str | None:
+    """Return Unicode-Cf-stripped, trimmed origin_id or None if empty/non-string."""
+    if not _is_non_empty_str(raw_oid):
+        return None
+    return _strip_cf(raw_oid).strip()
 
 
 def _is_non_empty_str(value: Any) -> bool:
@@ -371,14 +408,18 @@ def _resolve_contained_path(
         errors.append(f"{label}: path escapes {root_label}: {rel_path!r}")
         return None
 
-    if expect_dir:
-        if not resolved.is_dir():
-            errors.append(f"{label}: resolved path is not a directory: {rel_path!r}")
-            return None
-    else:
-        if not resolved.is_file():
-            errors.append(f"{label}: resolved path is not a regular file: {rel_path!r}")
-            return None
+    try:
+        if expect_dir:
+            if not os.path.isdir(resolved):
+                errors.append(f"{label}: resolved path is not a directory: {rel_path!r}")
+                return None
+        else:
+            if not os.path.isfile(resolved):
+                errors.append(f"{label}: resolved path is not a regular file: {rel_path!r}")
+                return None
+    except (OSError, ValueError) as exc:
+        errors.append(f"{label}: cannot inspect {rel_path!r}: {exc}")
+        return None
     return resolved
 
 
@@ -389,9 +430,9 @@ def _read_bounded_bytes(
     rel_desc: str,
     errors: list[str],
 ) -> bytes | None:
-    """Read a regular file fail-closed up to max_bytes to prevent OOM."""
+    """Read a regular file fail-closed without blocking on FIFOs/devices up to max_bytes."""
     try:
-        st = resolved.stat()
+        st = os.stat(resolved)
     except (OSError, ValueError, RuntimeError) as exc:
         errors.append(f"{label}: cannot stat {rel_desc!r}: {exc}")
         return None
@@ -403,12 +444,31 @@ def _read_bounded_bytes(
             f"{label}: file {rel_desc!r} size {st.st_size} bytes exceeds maximum {max_bytes} bytes"
         )
         return None
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
+    fd = -1
     try:
-        with resolved.open("rb") as fh:
+        fd = os.open(str(resolved), flags)
+        fst = os.fstat(fd)
+        if not stat.S_ISREG(fst.st_mode):
+            errors.append(f"{label}: resolved path is not a regular file: {rel_desc!r}")
+            return None
+        if fst.st_size > max_bytes:
+            errors.append(
+                f"{label}: file {rel_desc!r} size {fst.st_size} bytes exceeds maximum {max_bytes} bytes"
+            )
+            return None
+        with os.fdopen(fd, "rb") as fh:
+            fd = -1
             raw = fh.read(max_bytes + 1)
     except (OSError, ValueError, RuntimeError) as exc:
         errors.append(f"{label}: cannot read {rel_desc!r}: {exc}")
         return None
+    finally:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
     if len(raw) > max_bytes:
         errors.append(
             f"{label}: file {rel_desc!r} exceeds maximum {max_bytes} bytes"
@@ -631,6 +691,175 @@ def _build_hardened_git_env(ceiling_dir: Path) -> dict[str, str]:
     return git_env
 
 
+MAX_GIT_POINTER_FILE_BYTES = 64 * 1024  # 64 KiB cap for .git / commondir files
+
+
+def _validate_git_root_marker(
+    repo_dir: Path,
+    git_root: Path,
+    repo_name: str,
+    label: str,
+    errors: list[str],
+) -> bool:
+    """Verify repo_dir/.git under --git-root stays strictly contained within --git-root.
+
+    Rejects missing .git (bare/embedded repos), unreadable .git, non-dir/non-regular .git
+    (FIFOs/sockets/devices), symlinks escaping --git-root, and `.git` gitdir files (plus
+    linked worktree `commondir` files) whose resolved targets escape --git-root.
+    """
+    git_marker = repo_dir / ".git"
+    try:
+        marker_st = os.lstat(git_marker)
+    except FileNotFoundError:
+        errors.append(
+            f"{label}: {repo_name!r} under --git-root is not a non-bare git worktree root (missing .git; embedded/bare repositories are rejected)"
+        )
+        return False
+    except OSError as exc:
+        errors.append(
+            f"{label}: cannot access .git for {repo_name!r} under --git-root: {exc}"
+        )
+        return False
+
+    try:
+        git_root_resolved = git_root.resolve(strict=True)
+    except (OSError, ValueError, RuntimeError) as exc:
+        errors.append(f"{label}: cannot resolve --git-root: {exc}")
+        return False
+
+    effective_marker = git_marker
+    effective_st = marker_st
+    if stat.S_ISLNK(marker_st.st_mode):
+        try:
+            resolved_marker = git_marker.resolve(strict=True)
+        except (OSError, ValueError, RuntimeError) as exc:
+            errors.append(f"{label}: cannot resolve .git for {repo_name!r}: {exc}")
+            return False
+        if not resolved_marker.is_relative_to(git_root_resolved):
+            errors.append(
+                f"{label}: .git symlink escapes --git-root for {repo_name!r}"
+            )
+            return False
+        try:
+            effective_st = os.stat(resolved_marker)
+        except OSError as exc:
+            errors.append(f"{label}: cannot inspect .git target for {repo_name!r}: {exc}")
+            return False
+        effective_marker = resolved_marker
+
+    if stat.S_ISDIR(effective_st.st_mode):
+        return True
+
+    if not stat.S_ISREG(effective_st.st_mode):
+        errors.append(
+            f"{label}: .git for {repo_name!r} under --git-root is neither a directory nor a regular gitdir file"
+        )
+        return False
+
+    raw = _read_bounded_bytes(
+        effective_marker, MAX_GIT_POINTER_FILE_BYTES, label, f"{repo_name}/.git", errors
+    )
+    if raw is None:
+        return False
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        errors.append(f"{label}: .git file for {repo_name!r} is not valid UTF-8: {exc}")
+        return False
+    first_line = text.splitlines()[0] if text.splitlines() else ""
+    if not first_line.startswith("gitdir:"):
+        errors.append(
+            f"{label}: .git file for {repo_name!r} is missing a valid 'gitdir:' directive"
+        )
+        return False
+    raw_gitdir = first_line[len("gitdir:") :].strip()
+    if (
+        not raw_gitdir
+        or _has_forbidden_path_chars(raw_gitdir)
+        or _has_control_chars(raw_gitdir)
+    ):
+        errors.append(
+            f"{label}: .git gitdir path is empty or contains forbidden characters for {repo_name!r}"
+        )
+        return False
+    gitdir_p = Path(raw_gitdir)
+    candidate_gitdir = gitdir_p if gitdir_p.is_absolute() else (repo_dir / gitdir_p)
+    try:
+        resolved_gitdir = candidate_gitdir.resolve(strict=True)
+    except (FileNotFoundError, OSError, ValueError, RuntimeError) as exc:
+        errors.append(
+            f"{label}: cannot resolve .git gitdir {raw_gitdir!r} for {repo_name!r}: {exc}"
+        )
+        return False
+    if not resolved_gitdir.is_relative_to(git_root_resolved):
+        errors.append(
+            f"{label}: .git gitdir {raw_gitdir!r} escapes --git-root for {repo_name!r}"
+        )
+        return False
+    if not os.path.isdir(resolved_gitdir):
+        errors.append(
+            f"{label}: .git gitdir {raw_gitdir!r} is not a directory for {repo_name!r}"
+        )
+        return False
+
+    # Linked worktrees inside --git-root also carry a commondir pointer; keep it inside --git-root too.
+    commondir_file = resolved_gitdir / "commondir"
+    try:
+        cd_st = os.lstat(commondir_file)
+    except FileNotFoundError:
+        return True
+    except OSError as exc:
+        errors.append(
+            f"{label}: cannot inspect gitdir commondir for {repo_name!r}: {exc}"
+        )
+        return False
+
+    cd_target = commondir_file
+    if stat.S_ISLNK(cd_st.st_mode):
+        try:
+            cd_target = commondir_file.resolve(strict=True)
+        except (OSError, ValueError, RuntimeError) as exc:
+            errors.append(
+                f"{label}: cannot resolve commondir symlink for {repo_name!r}: {exc}"
+            )
+            return False
+        if not cd_target.is_relative_to(git_root_resolved):
+            errors.append(
+                f"{label}: gitdir commondir symlink escapes --git-root for {repo_name!r}"
+            )
+            return False
+    raw_cd = _read_bounded_bytes(
+        cd_target, MAX_GIT_POINTER_FILE_BYTES, label, f"{repo_name}/.git/commondir", errors
+    )
+    if raw_cd is None:
+        return False
+    try:
+        cd_line = raw_cd.decode("utf-8").strip()
+    except UnicodeDecodeError as exc:
+        errors.append(f"{label}: commondir for {repo_name!r} is not valid UTF-8: {exc}")
+        return False
+    if not cd_line or _has_forbidden_path_chars(cd_line) or _has_control_chars(cd_line):
+        errors.append(
+            f"{label}: commondir path is invalid for {repo_name!r}"
+        )
+        return False
+    cd_p = Path(cd_line)
+    candidate_cd = cd_p if cd_p.is_absolute() else (resolved_gitdir / cd_p)
+    try:
+        resolved_cd = candidate_cd.resolve(strict=True)
+    except (FileNotFoundError, OSError, ValueError, RuntimeError) as exc:
+        errors.append(
+            f"{label}: cannot resolve gitdir commondir {cd_line!r} for {repo_name!r}: {exc}"
+        )
+        return False
+    if not resolved_cd.is_relative_to(git_root_resolved):
+        errors.append(
+            f"{label}: gitdir commondir {cd_line!r} escapes --git-root for {repo_name!r}"
+        )
+        return False
+    return True
+
+
 def _resolve_git_source(
     source: dict[str, Any],
     git_repos: dict[str, Path] | None,
@@ -670,15 +899,35 @@ def _resolve_git_source(
                 f"{source_path_label}: cannot resolve --git-repos path for {repo_name!r}: {exc}"
             )
             return None
-        if not resolved_repo.is_dir():
+        try:
+            if not os.path.isdir(resolved_repo):
+                errors.append(
+                    f"{source_path_label}: --git-repos path for {repo_name!r} is not a directory"
+                )
+                return None
+            # Fail closed on unreadable/unsearchable repo directories (e.g. chmod 000) without traceback.
+            try:
+                os.lstat(resolved_repo / ".git")
+            except FileNotFoundError:
+                try:
+                    os.lstat(resolved_repo / "HEAD")
+                except FileNotFoundError:
+                    pass
+            has_dot_git = os.path.lexists(resolved_repo / ".git")
+            is_bare_layout = (
+                not has_dot_git
+                and os.path.isfile(resolved_repo / "HEAD")
+                and os.path.isdir(resolved_repo / "objects")
+            )
+        except OSError as exc:
             errors.append(
-                f"{source_path_label}: --git-repos path for {repo_name!r} is not a directory"
+                f"{source_path_label}: cannot access --git-repos path for {repo_name!r}: {exc}"
             )
             return None
         repo_dir = resolved_repo
-        if (repo_dir / ".git").exists():
+        if has_dot_git:
             git_cmd_prefix = ["git", "--no-pager", "--literal-pathspecs", "-C", str(repo_dir)]
-        elif (repo_dir / "HEAD").is_file() and (repo_dir / "objects").is_dir():
+        elif is_bare_layout:
             # Explicit bare repo passed via --git-repos: requires explicit --git-dir under safe.bareRepository=explicit
             git_cmd_prefix = ["git", "--no-pager", "--literal-pathspecs", "--git-dir", str(repo_dir)]
         else:
@@ -694,27 +943,11 @@ def _resolve_git_source(
         )
         if repo_dir is None:
             return None
-        # Reject bare/embedded repositories under --git-root before ever invoking git.
-        git_marker = repo_dir / ".git"
-        if not git_marker.exists():
-            errors.append(
-                f"{source_path_label}.git_repo: {repo_name!r} under --git-root is not a non-bare git worktree root (missing .git; embedded/bare repositories are rejected)"
-            )
+        # Reject bare/embedded, unreadable, escaping symlink, or escaping gitdir repositories under --git-root.
+        if not _validate_git_root_marker(
+            repo_dir, git_root, repo_name, f"{source_path_label}.git_repo", errors
+        ):
             return None
-        if git_marker.is_symlink():
-            try:
-                resolved_marker = git_marker.resolve(strict=True)
-                git_root_resolved = git_root.resolve(strict=True)
-            except (OSError, ValueError, RuntimeError) as exc:
-                errors.append(
-                    f"{source_path_label}.git_repo: cannot resolve .git for {repo_name!r}: {exc}"
-                )
-                return None
-            if not resolved_marker.is_relative_to(git_root_resolved):
-                errors.append(
-                    f"{source_path_label}.git_repo: .git symlink escapes --git-root for {repo_name!r}"
-                )
-                return None
         git_cmd_prefix = ["git", "--no-pager", "--literal-pathspecs", "-C", str(repo_dir)]
     else:
         errors.append(
@@ -754,10 +987,11 @@ def _resolve_git_source(
         return None
 
     # 2. Verify tree entry mode is a regular file (100644/100755); reject symlinks (120000),
-    # gitlinks/submodules (160000), and trees (040000).
+    # gitlinks/submodules (160000), and trees (040000). Use --full-tree so core.worktree
+    # prefix shifts cannot desync ls-tree from commit-root cat-file resolution.
     try:
         ls_proc = subprocess.run(
-            [*git_cmd_prefix, "ls-tree", "-z", commit, "--", git_path],
+            [*git_cmd_prefix, "ls-tree", "--full-tree", "-z", commit, "--", git_path],
             capture_output=True,
             check=False,
             timeout=GIT_SUBPROCESS_TIMEOUT_SECS,
@@ -1023,9 +1257,9 @@ def _unify_evidence_origins(
     for sid in sorted(sources_by_id.keys()):
         src = sources_by_id[sid]
         sha = src.get("sha256")
-        oid = src.get("origin_id")
+        oid_norm = _normalize_origin_id(src.get("origin_id"))
         sha_key = f"sha256:{sha}" if _is_non_empty_str(sha) else None
-        oid_key = f"origin:{oid.strip()}" if _is_non_empty_str(oid) else None
+        oid_key = f"origin:{oid_norm}" if oid_norm else None
         if sha_key and oid_key:
             union(sha_key, oid_key)
         elif sha_key:
@@ -1040,11 +1274,11 @@ def _unify_evidence_origins(
         if not src:
             continue
         sha = src.get("sha256")
-        oid = src.get("origin_id")
+        oid_norm = _normalize_origin_id(src.get("origin_id"))
         if _is_non_empty_str(sha):
             nodes.append(f"sha256:{sha}")
-        elif _is_non_empty_str(oid):
-            nodes.append(f"origin:{oid.strip()}")
+        elif oid_norm:
+            nodes.append(f"origin:{oid_norm}")
 
     return sorted({find(n) for n in nodes})
 
@@ -1251,16 +1485,15 @@ def validate_record(
             raw_oid = src.get("origin_id")
             valid_oid_norm: str | None = None
             if is_v02:
-                if not _is_non_empty_str(raw_oid):
+                oid_norm = _normalize_origin_id(raw_oid)
+                if oid_norm is None:
                     errors.append(
                         f"{sp}.origin_id: required non-empty repo/document-level origin_id in pollard/0.2"
                     )
                 else:
-                    oid_norm = raw_oid.strip()
-                    oid_stripped = _strip_cf(oid_norm)
                     is_hash_like = (
-                        EMBEDDED_SHA256_RE.search(oid_norm) is not None
-                        or EMBEDDED_SHA256_RE.search(oid_stripped) is not None
+                        EMBEDDED_SHA256_RE.search(raw_oid) is not None
+                        or EMBEDDED_SHA256_RE.search(oid_norm) is not None
                     )
                     if is_hash_like:
                         errors.append(
@@ -1277,12 +1510,12 @@ def validate_record(
                             else:
                                 origin_by_sha[sha] = oid_norm
             elif "origin_id" in src and raw_oid is not None:
-                if not _is_non_empty_str(raw_oid):
+                oid_norm = _normalize_origin_id(raw_oid)
+                if oid_norm is None:
                     errors.append(
                         f"{sp}.origin_id: must be a non-empty string when set"
                     )
                 elif valid_sha:
-                    oid_norm = raw_oid.strip()
                     prev_oid = origin_by_sha.get(sha)
                     if prev_oid is not None and prev_oid != oid_norm:
                         errors.append(

@@ -177,8 +177,8 @@ def test_manifests_mcp_ordering_counts_and_zero_collisions():
     kimi = json.loads(KIMI_JSON.read_text(encoding="utf-8"))
 
     assert len(plugin["agents"]) == 26
-    assert len(plugin["commands"]) == 11
-    assert len(plugin["skills"]) == 14
+    assert len(plugin["commands"]) == 12
+    assert len(plugin["skills"]) == 15
     assert list(plugin["mcpServers"].keys()) == ["interdeep", "exa", "openrouter-dispatch"]
     assert list(kimi["mcpServers"].keys()) == ["interdeep", "exa", "openrouter-dispatch"]
 
@@ -201,9 +201,9 @@ def test_manifests_mcp_ordering_counts_and_zero_collisions():
 
     for doc_name in ("README.md", "AGENTS.md", "CLAUDE.md"):
         doc = (ROOT / doc_name).read_text(encoding="utf-8")
-        assert "26 " in doc and "11 " in doc and "14 " in doc and "3 MCP" in doc or (
-            "26 " in doc and "11 " in doc and "14 " in doc and "Three MCP" in doc
-        ), f"{doc_name} missing updated skill counts"
+        assert "26 " in doc and "12 " in doc and "15 " in doc and "3 MCP" in doc or (
+            "26 " in doc and "12 " in doc and "15 " in doc and "Three MCP" in doc
+        ), f"{doc_name} missing updated interflux component counts"
 
 
 def test_verify_frontmatter_strict_scans_27_agents_with_zero_drift():
