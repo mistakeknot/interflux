@@ -6,7 +6,7 @@ Multi-agent review, research, and model evaluation engine for Claude Code.
 
 interflux is the review infrastructure behind Clavain's `/flux-drive` and `/flux-research` commands. Point it at a document or codebase and it runs a scored triage to figure out which domain agents are relevant, slices the content so each agent only sees what it needs, injects project-specific knowledge, and synthesizes the results.
 
-There are 12 review agents (7 technical: architecture, safety, correctness, performance, quality, game design, user/product; 5 cognitive: systems thinking, decision quality, human systems, adaptive capacity, sensemaking) and 5 research agents (best practices, framework docs, git history, learnings, repo research). The triage step means you don't pay for all of them on every review — only the relevant ones fire.
+There are 20 manifest-registered agents: 12 core flux-drive review agents (7 technical: architecture, safety, correctness, performance, quality, game design, user/product; 5 cognitive: systems thinking, decision quality, human systems, adaptive capacity, sensemaking), 5 research agents (best practices, framework docs, git history, learnings, repo research), 1 melange worker, and 2 lazy-loaded Pollard module specialists (`agent-native-reviewer`, `fd-integration`). The triage step means you don't pay for all of them on every review — only the relevant ones fire, and the 4 folded Pollard modules (`agent-native-architecture`, `intertrace`, `dialectic`, `interpeer-engine`) load strictly on demand.
 
 The engine also powers `flux-research`, which dispatches research agents in parallel and synthesizes their findings, and `flux-review`, which generates review agents across a spectrum of semantic distance for deep analysis.
 
@@ -72,12 +72,18 @@ scripts/fluxbench-qualify.sh <model-slug> --mock --fixtures-dir tests/fixtures/q
 
 ```
 agents/
-  review/          12 review agents (fd-architecture, fd-safety, fd-correctness, ...)
+  review/          12 core review agents (fd-architecture, fd-safety, fd-correctness, ...)
   research/        5 research agents (best-practices, framework-docs, git-history, ...)
+  modules/         2 lazy-loaded specialist agents (agent-native-reviewer, fd-integration)
+  melange-worker.md       Goal-seeking melange worker agent
   fluxbench-discover.md   Weekly model discovery agent spec
-skills/            flux-drive (frontmatter: flux-engine), flux-review (frontmatter: flux-review-engine)
-commands/          7 commands (flux-drive, flux-research, flux-review, flux-gen,
-                     flux-explore, flux-agent, fetch-findings)
+skills/            7 skills: 3 core engines (flux-engine, flux-review-engine, flux-melange-engine)
+                     + 4 lazy-loaded Pollard modules (agent-native-architecture, dialectic,
+                     interpeer-engine, intertrace)
+commands/          10 commands (flux-drive, flux-research, flux-review, flux-melange, flux-gen,
+                     flux-explore, flux-agent, fetch-findings, agent-native-audit, interpeer)
+lib/               intertrace tracer libraries (trace-events.sh, trace-contracts.sh, trace-companion.sh)
+config/pollard-modules.json   Wave 3a module registry and compatibility shim map
 config/flux-drive/
   budget.yaml              Token budgets, agent dropout, challenger slots
   agent-roles.yaml         Role → model tier mapping (planner/reviewer/editor/checker/challenger)

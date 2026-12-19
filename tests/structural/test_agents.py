@@ -64,3 +64,41 @@ def test_concurrency_patterns_reference(agents_dir):
     """concurrency-patterns.md reference file exists."""
     ref = agents_dir / "review" / "references" / "concurrency-patterns.md"
     assert ref.exists(), "references/concurrency-patterns.md is missing"
+
+
+def _get_module_agent_files(agents_dir: Path) -> list[Path]:
+    """Get lazy-loaded specialist module agent .md files from modules/."""
+    modules_dir = agents_dir / "modules"
+    if not modules_dir.is_dir():
+        return []
+    return sorted(modules_dir.glob("*.md"))
+
+
+MODULE_AGENT_FILES = _get_module_agent_files(
+    Path(__file__).resolve().parent.parent.parent / "agents"
+)
+
+
+def test_module_agent_count(agents_dir):
+    """Lazy-loaded specialist module agent count matches Wave 3a fold."""
+    module_files = _get_module_agent_files(agents_dir)
+    assert len(module_files) == 2, (
+        f"Expected 2 module agents, found {len(module_files)}: "
+        f"{[f.stem for f in module_files]}"
+    )
+
+
+def test_module_agents_present(agents_dir):
+    """All Wave 3a folded module specialist agents exist."""
+    modules_dir = agents_dir / "modules"
+    for name in ("agent-native-reviewer", "fd-integration"):
+        assert (modules_dir / f"{name}.md").exists(), f"Missing module agent: {name}"
+
+
+@pytest.mark.parametrize("agent_file", MODULE_AGENT_FILES, ids=lambda p: p.stem)
+def test_module_agent_is_nonempty(agent_file):
+    """Folded module agent file has valid frontmatter and non-empty body."""
+    fm, body = parse_frontmatter(agent_file)
+    assert fm is not None, f"{agent_file.name} missing frontmatter"
+    assert fm.get("name") == agent_file.stem
+    assert len(body.strip()) > 50, f"{agent_file.name} has too little content"

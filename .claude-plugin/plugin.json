@@ -1,7 +1,7 @@
 {
   "name": "interflux",
   "version": "0.3.3",
-  "description": "Multi-agent review and research with scored triage, domain detection, content slicing, intermediate finding sharing, and knowledge injection. 18 agents (12 review + 5 research + 1 melange worker), 8 commands (incl. flux-melange \u2014 a goal-seeking adaptive review loop with lens fusion and novelty/risk/taste scoring), 3 skills (flux-engine, flux-review-engine, flux-melange-engine), 2 MCP servers (exa, openrouter-dispatch). Companion plugin for Clavain.",
+  "description": "Multi-agent review and research with scored triage, domain detection, content slicing, intermediate finding sharing, knowledge injection, and lazy-loaded Pollard modules (agent-native-architecture, intertrace, dialectic, interpeer-engine). 20 agents (12 core review + 5 research + 1 melange worker + 2 lazy module specialists), 10 commands (incl. flux-melange, agent-native-audit, interpeer), 7 skills (flux-engine, flux-review-engine, flux-melange-engine, agent-native-architecture, dialectic, interpeer-engine, intertrace), 2 MCP servers (exa, openrouter-dispatch). Companion plugin for Clavain.",
   "author": {
     "name": "mistakeknot"
   },
@@ -17,14 +17,24 @@
     "triage",
     "code-review",
     "document-review",
-    "exa"
+    "exa",
+    "agent-native",
+    "intertrace",
+    "dialectic",
+    "interpeer",
+    "pollard"
   ],
   "skills": [
     "./skills/flux-engine",
     "./skills/flux-review-engine",
-    "./skills/flux-melange-engine"
+    "./skills/flux-melange-engine",
+    "./skills/agent-native-architecture",
+    "./skills/dialectic",
+    "./skills/interpeer-engine",
+    "./skills/intertrace"
   ],
   "commands": [
+    "./commands/agent-native-audit.md",
     "./commands/fetch-findings.md",
     "./commands/flux-agent.md",
     "./commands/flux-drive.md",
@@ -32,10 +42,13 @@
     "./commands/flux-gen.md",
     "./commands/flux-melange.md",
     "./commands/flux-research.md",
-    "./commands/flux-review.md"
+    "./commands/flux-review.md",
+    "./commands/interpeer.md"
   ],
   "agents": [
     "./agents/melange-worker.md",
+    "./agents/modules/agent-native-reviewer.md",
+    "./agents/modules/fd-integration.md",
     "./agents/research/best-practices-researcher.md",
     "./agents/research/framework-docs-researcher.md",
     "./agents/research/git-history-analyzer.md",

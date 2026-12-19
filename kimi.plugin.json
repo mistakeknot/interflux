@@ -1,7 +1,7 @@
 {
   "name": "interflux",
   "version": "0.3.3",
-  "description": "Multi-agent review and research with scored triage, domain detection, content slicing, intermediate finding sharing, and knowledge injection. 18 agents (12 review + 5 research + 1 melange worker), 8 commands (incl. flux-melange — a goal-seeking adaptive review loop with lens fusion and novelty/risk/taste scoring), 3 skills (flux-engine, flux-review-engine, flux-melange-engine), 2 MCP servers (exa, openrouter-dispatch). Companion plugin for Clavain.",
+  "description": "Multi-agent review and research with scored triage, domain detection, content slicing, intermediate finding sharing, knowledge injection, and lazy-loaded Pollard modules (agent-native-architecture, intertrace, dialectic, interpeer-engine). 20 agents (12 core review + 5 research + 1 melange worker + 2 lazy module specialists), 10 commands (incl. flux-melange, agent-native-audit, interpeer), 7 skills (flux-engine, flux-review-engine, flux-melange-engine, agent-native-architecture, dialectic, interpeer-engine, intertrace), 2 MCP servers (exa, openrouter-dispatch). Companion plugin for Clavain.",
   "license": "MIT",
   "keywords": [
     "review",
@@ -14,7 +14,12 @@
     "triage",
     "code-review",
     "document-review",
-    "exa"
+    "exa",
+    "agent-native",
+    "intertrace",
+    "dialectic",
+    "interpeer",
+    "pollard"
   ],
   "author": "mistakeknot",
   "interface": {

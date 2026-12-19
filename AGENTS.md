@@ -14,7 +14,7 @@ Multi-agent review and research engine for Claude Code. Companion plugin for [Cl
 | Version | See `.claude-plugin/plugin.json` (currently 0.2.x) |
 | Namespace | `interflux:` |
 | Manifest | `.claude-plugin/plugin.json` |
-| Components | 17 agents (12 review + 5 research), 4 commands, 1 skill (unified flux-drive), 1 MCP server (exa), 2 hooks |
+| Components | 20 agents (12 core review + 5 research + 1 melange worker + 2 lazy module specialists), 10 commands, 7 skills (3 core engines + 4 lazy Pollard modules), 2 MCP servers (exa, openrouter-dispatch), 2 hooks |
 | Spec | flux-drive-spec 1.0.0 — 8 documents in `docs/spec/` |
 | License | MIT |
 
