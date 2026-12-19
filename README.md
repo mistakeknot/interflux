@@ -79,12 +79,14 @@ agents/
                      synthesize-research, synthesize-documents)
   melange-worker.md       Goal-seeking melange worker agent
   fluxbench-discover.md   Weekly model discovery agent spec
-skills/            14 skills: 6 canonical Aleph skills (aleph-flux, aleph-peer, aleph-research,
-                     aleph-trace, aleph-dialectic, aleph-agent-arch) + 8 legacy compatibility skills
-                     (flux-engine, flux-review-engine, flux-melange-engine, agent-native-architecture,
+skills/            15 skills: 6 canonical Aleph skills (aleph-flux, aleph-peer, aleph-research,
+                     aleph-trace, aleph-dialectic, aleph-agent-arch) + 1 brief-first Pollard workflow
+                     skill (pollard-brief) + 8 legacy compatibility skills (flux-engine,
+                     flux-review-engine, flux-melange-engine, agent-native-architecture,
                      deep-research, dialectic, interpeer-engine, intertrace)
-commands/          11 commands (flux-drive, flux-research, flux-review, flux-melange, flux-gen,
-                     flux-explore, flux-agent, fetch-findings, agent-native-audit, interpeer, research)
+commands/          12 commands (flux-drive, flux-research, flux-review, flux-melange, flux-gen,
+                     flux-explore, flux-agent, fetch-findings, agent-native-audit, interpeer,
+                     pollard, research)
 lib/               intertrace tracer libraries (trace-events.sh, trace-contracts.sh, trace-companion.sh)
                      + intersynth verdict library (lib-verdict.sh)
 mcp-servers/
@@ -110,6 +112,8 @@ scripts/
   estimate-costs.sh        Token cost estimation with slicing discount
   generate-agents.py       Project-specific agent generation from domain detection
   flux-agent.py            Agent dispatch engine
+  pollard_record.py        Offline CLI helper to scaffold and receipt-revise pollard/0.2 briefs
+  pollard_validate.py      Offline deterministic read-only validator for pollard/0.1 and pollard/0.2
 tests/
   test_fluxbench_*.bats    24 bats tests across 5 test files
   fixtures/qualification/  5 ground-truth fixtures (null-check, SQL injection, naming,

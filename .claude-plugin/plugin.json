@@ -1,7 +1,7 @@
 {
   "name": "interflux",
   "version": "0.4.0",
-  "description": "Multi-agent review and research with scored triage, domain detection, content slicing, intermediate finding sharing, knowledge injection, and lazy-loaded Pollard modules. 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 11 commands (incl. flux-melange, agent-native-audit, interpeer, research), 14 skills (6 canonical aleph-* + 8 legacy compatibility skills), 3 MCP servers (interdeep [opt-in], exa, openrouter-dispatch). Companion plugin for Clavain.",
+  "description": "Multi-agent review and research with scored triage, domain detection, content slicing, intermediate finding sharing, knowledge injection, brief-first Pollard workflow, and lazy-loaded Pollard modules. 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 12 commands (incl. pollard, flux-melange, agent-native-audit, interpeer, research), 15 skills (6 canonical aleph-* + pollard-brief + 8 legacy compatibility skills), 3 MCP servers (interdeep [opt-in], exa, openrouter-dispatch). Companion plugin for Clavain.",
   "author": {
     "name": "mistakeknot"
   },
@@ -41,7 +41,8 @@
     "./skills/deep-research",
     "./skills/dialectic",
     "./skills/interpeer-engine",
-    "./skills/intertrace"
+    "./skills/intertrace",
+    "./skills/pollard-brief"
   ],
   "commands": [
     "./commands/agent-native-audit.md",
@@ -54,6 +55,7 @@
     "./commands/flux-research.md",
     "./commands/flux-review.md",
     "./commands/interpeer.md",
+    "./commands/pollard.md",
     "./commands/research.md"
   ],
   "agents": [

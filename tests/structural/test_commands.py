@@ -14,8 +14,8 @@ COMMAND_FILES = sorted(COMMANDS_DIR.glob("*.md"))
 def test_command_count(commands_dir):
     """Total command count matches expected value."""
     files = sorted(commands_dir.glob("*.md"))
-    assert len(files) == 11, (
-        f"Expected 11 commands, found {len(files)}: {[f.stem for f in files]}"
+    assert len(files) == 12, (
+        f"Expected 12 commands, found {len(files)}: {[f.stem for f in files]}"
     )
 
 
@@ -33,4 +33,5 @@ def test_expected_commands_exist(commands_dir):
     assert (commands_dir / "flux-drive.md").exists()
     assert (commands_dir / "flux-gen.md").exists()
     assert (commands_dir / "flux-research.md").exists()
+    assert (commands_dir / "pollard.md").exists()
     assert (commands_dir / "research.md").exists()
