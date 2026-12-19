@@ -233,7 +233,7 @@ for agent in stage_2_agents_sorted_by_score:
 
 Agent | Score | Stage | Est. Tokens | Source | Risk Addressed | Reason | Action
 
-(**Risk Addressed** = agent's `risk_addressed` frontmatter, truncated to the phrase before the em-dash; `—` if the field is absent.)
+(**Risk Addressed** = short phrase from `references/agent-roster.md` / `references/roster-cognitive.md` or `scripts/roster-loader.py`; do NOT eagerly read full plugin agent `.md` bodies during triage; `—` if absent.)
 
 After the table, add a budget summary line:
 Budget: {cumulative_selected}K / {BUDGET_TOTAL/1000}K ({percentage}%) | Deferred: {N} agents ({deferred_total}K est.)
@@ -242,42 +242,15 @@ If agents were deferred, include an override option:
 AskUserQuestion: "Stage 1: [names]. Stage 2: [names]. Launch?"
 Options: Approve, Launch all (override budget), Edit selection, Cancel.
 
-## Agent Roster
+## Agent Roster (Lazy-Loaded On Demand)
 
-| Agent | subagent_type | Domain |
-|-------|--------------|--------|
-| fd-architecture | interflux:fd-architecture | Boundaries, coupling, patterns, complexity |
-| fd-safety | interflux:fd-safety | Threats, credentials, trust, deploy risk |
-| fd-correctness | interflux:fd-correctness | Data consistency, races, transactions |
-| fd-quality | interflux:fd-quality | Naming, conventions, tests, idioms |
-| fd-user-product | interflux:fd-user-product | User flows, UX, value prop, scope |
-| fd-performance | interflux:fd-performance | Bottlenecks, resources, algorithmic complexity |
-| fd-game-design | interflux:fd-game-design | Balance, pacing, feedback loops, emergent behavior |
+Do **not** pre-load all agents or read full plugin agent `.md` bodies during triage. Load only the matching slice (or query `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/roster-loader.py" --mode <review|research> --input-type <code|diff|document>`):
 
-**Cognitive Agents** (document review only — `.md`/`.txt` or inline `text` inputs, NEVER code/diff):
-
-| Agent | subagent_type | Domain |
-|-------|--------------|--------|
-| fd-systems | interflux:fd-systems | Feedback loops, emergence, systems dynamics |
-| fd-decisions | interflux:fd-decisions | Decision traps, biases, uncertainty, paradoxes |
-| fd-people | interflux:fd-people | Trust, power, communication, team culture |
-| fd-resilience | interflux:fd-resilience | Antifragility, constraints, resource dynamics |
-| fd-perception | interflux:fd-perception | Mental models, information quality, sensemaking |
-
-**Project Agents:** `.claude/agents/fd-*.md` — use `subagent_type: general-purpose`, paste file content as prompt.
-
-**Oracle:** `env DISPLAY=:99 CHROME_PATH=/usr/local/bin/google-chrome-wrapper oracle --wait --timeout 1800 --write-output {OUTPUT_DIR}/oracle-council.md.partial -p "<prompt>" -f "<files>"`
-Never use `> file` redirect or external `timeout` with Oracle.
-
-**Research agents** [research mode roster, or on-demand in review mode]:
-
-| Agent | subagent_type |
-|-------|--------------|
-| best-practices-researcher | interflux:best-practices-researcher |
-| framework-docs-researcher | interflux:framework-docs-researcher |
-| git-history-analyzer | interflux:git-history-analyzer |
-| learnings-researcher | interflux:learnings-researcher |
-| repo-research-analyst | interflux:repo-research-analyst |
+- **Code/diff review:** `references/agent-roster.md` (7 technical `interflux:fd-*` agents)
+- **Document review (`.md`/`.txt`/inline `text`):** add `references/roster-cognitive.md` (5 cognitive agents; NEVER for code/diff)
+- **Research mode / Stage 1.5 escalation:** `references/roster-research.md` (5 `interflux:*` agents)
+- **Cross-AI Oracle (only if available):** `references/roster-cross-ai.md`
+- **Project Agents:** `.claude/agents/.index.yaml` for triage; read `.claude/agents/fd-*.md` only after selection (`subagent_type: general-purpose`).
 
 ## Phase 2: Launch
 
