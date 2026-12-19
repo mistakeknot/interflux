@@ -39,6 +39,7 @@ This spec serves two audiences:
 | [contracts/completion-signal.md](contracts/completion-signal.md) | 107 | How agents signal completion: `.partial` → sentinel → rename. Timeout handling, error stubs, partial results. |
 | [contracts/synthesis-delegation.md](contracts/synthesis-delegation.md) | 256 | How the host delegates synthesis to intersynth: input params, output filenames, `synthesis_protocol_version`, and the mandatory degraded host fallback when the synthesizer is unavailable. |
 | [contracts/pollard-0.1.md](contracts/pollard-0.1.md) | ~80 | Read-only claim-to-outcome companion contract (`pollard/0.1`) and offline deterministic validator invariants (`scripts/pollard_validate.py`). |
+| [contracts/pollard-0.2.md](contracts/pollard-0.2.md) | ~100 | Simplified brief-first claim-to-outcome companion contract (`pollard/0.2`): atomic claims, optional check-backed counters, dropped confidence, repo-level `origin_id`, declared `sources_root`, direct git-commit verification, mandatory `limits[]`, and `next_checks[]`. |
 
 ### Extensions (Optional)
 
