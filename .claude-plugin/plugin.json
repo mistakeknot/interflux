@@ -1,6 +1,6 @@
 {
   "name": "interflux",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "Multi-agent review and research with scored triage, domain detection, content slicing, intermediate finding sharing, knowledge injection, and lazy-loaded Pollard modules (agent-native-architecture, intertrace, dialectic, interpeer-engine, deep-research, intersynth). 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 11 commands (incl. flux-melange, agent-native-audit, interpeer, research), 8 skills (flux-engine, flux-review-engine, flux-melange-engine, agent-native-architecture, deep-research, dialectic, interpeer-engine, intertrace), 3 MCP servers (interdeep [opt-in], exa, openrouter-dispatch). Companion plugin for Clavain.",
   "author": {
     "name": "mistakeknot"
