@@ -1,0 +1,142 @@
+{
+  "schema_version": "pollard-modules/0.1",
+  "wave": "wave-3a",
+  "host_plugin": "interflux",
+  "planned_cutover_plugin": "pollard",
+  "retirement_gate": "Hold archiving and marketplace delisting of source repositories until live callers migrate to canonical module paths and mk-f313.18 passes.",
+  "modules": [
+    {
+      "id": "intercraft",
+      "legacy_plugin": "intercraft",
+      "source_repo": "mistakeknot/intercraft",
+      "source_ref": "main",
+      "source_commit": "6911438788e3b61a1819fd70777312a310f2cab4",
+      "mcp_servers": [],
+      "eager_load": false,
+      "retirement_status": "active-compat-shim",
+      "skills": [
+        {
+          "name": "agent-native-architecture",
+          "path": "./skills/agent-native-architecture",
+          "compact_path": "./skills/agent-native-architecture/SKILL-compact.md",
+          "manifest_path": null,
+          "legacy_invocation": "/intercraft:agent-native-architecture",
+          "canonical_invocation": "/interflux:agent-native-architecture",
+          "planned_pollard_invocation": "/pollard:agent-native-architecture"
+        }
+      ],
+      "commands": [
+        {
+          "name": "agent-native-audit",
+          "path": "./commands/agent-native-audit.md",
+          "legacy_invocation": "/intercraft:agent-native-audit",
+          "canonical_invocation": "/interflux:agent-native-audit",
+          "planned_pollard_invocation": "/pollard:agent-native-audit"
+        }
+      ],
+      "agents": [
+        {
+          "name": "agent-native-reviewer",
+          "path": "./agents/modules/agent-native-reviewer.md",
+          "legacy_subagent_type": "intercraft:agent-native-reviewer",
+          "canonical_subagent_type": "interflux:agent-native-reviewer",
+          "planned_pollard_subagent_type": "pollard:agent-native-reviewer"
+        }
+      ],
+      "libs": []
+    },
+    {
+      "id": "intertrace",
+      "legacy_plugin": "intertrace",
+      "source_repo": "mistakeknot/intertrace",
+      "source_ref": "main",
+      "source_commit": "6094250c74f80499a4b1dec30564e63da6ed38ad",
+      "mcp_servers": [],
+      "eager_load": false,
+      "retirement_status": "active-compat-shim",
+      "skills": [
+        {
+          "name": "intertrace",
+          "path": "./skills/intertrace",
+          "compact_path": null,
+          "manifest_path": null,
+          "legacy_invocation": "/intertrace:intertrace",
+          "canonical_invocation": "/interflux:intertrace",
+          "planned_pollard_invocation": "/pollard:intertrace"
+        }
+      ],
+      "commands": [],
+      "agents": [
+        {
+          "name": "fd-integration",
+          "path": "./agents/modules/fd-integration.md",
+          "legacy_subagent_type": "intertrace:fd-integration",
+          "canonical_subagent_type": "interflux:fd-integration",
+          "planned_pollard_subagent_type": "pollard:fd-integration"
+        }
+      ],
+      "libs": [
+        "./lib/trace-events.sh",
+        "./lib/trace-contracts.sh",
+        "./lib/trace-companion.sh"
+      ]
+    },
+    {
+      "id": "intermonk",
+      "legacy_plugin": "intermonk",
+      "source_repo": "mistakeknot/intermonk",
+      "source_ref": "main",
+      "source_commit": "02f34d0d6eca86fccff1d4f1964ce2c689bb4729",
+      "mcp_servers": [],
+      "eager_load": false,
+      "retirement_status": "active-compat-shim",
+      "skills": [
+        {
+          "name": "dialectic",
+          "path": "./skills/dialectic",
+          "compact_path": "./skills/dialectic/SKILL-compact.md",
+          "manifest_path": "./skills/dialectic/.skill-compact-manifest.json",
+          "legacy_invocation": "/intermonk:dialectic",
+          "canonical_invocation": "/interflux:dialectic",
+          "planned_pollard_invocation": "/pollard:dialectic"
+        }
+      ],
+      "commands": [],
+      "agents": [],
+      "libs": []
+    },
+    {
+      "id": "interpeer",
+      "legacy_plugin": "interpeer",
+      "source_repo": "mistakeknot/interpeer",
+      "source_ref": "pr/1 (chore/mk-f313-8-ci-and-dispatch-policy over main fd902ef3fc7556d65e98399e9f02092759cb3d52)",
+      "source_commit": "a8b852a047cba0e394b24a1a40af93e430a8854f",
+      "mcp_servers": [],
+      "eager_load": false,
+      "retirement_status": "active-compat-shim",
+      "skills": [
+        {
+          "name": "interpeer-engine",
+          "path": "./skills/interpeer-engine",
+          "compact_path": "./skills/interpeer-engine/SKILL-compact.md",
+          "manifest_path": null,
+          "legacy_invocation": "interpeer:interpeer",
+          "legacy_note": "Standalone interpeer placed the engine at skills/interpeer, colliding with commands/interpeer.md so interpeer:interpeer-engine did not resolve; canonical skills/interpeer-engine resolves directly as interflux:interpeer-engine.",
+          "canonical_invocation": "interflux:interpeer-engine",
+          "planned_pollard_invocation": "pollard:interpeer-engine"
+        }
+      ],
+      "commands": [
+        {
+          "name": "interpeer",
+          "path": "./commands/interpeer.md",
+          "legacy_invocation": "/interpeer:interpeer",
+          "canonical_invocation": "/interflux:interpeer",
+          "planned_pollard_invocation": "/pollard:interpeer"
+        }
+      ],
+      "agents": [],
+      "libs": []
+    }
+  ]
+}

@@ -4,7 +4,7 @@
 
 ## Overview
 
-Multi-agent review and research engine — 17 agents (12 review + 5 research), 7 commands, 1 skill (unified flux-drive with review/research modes), 2 MCP servers (exa, openrouter-dispatch). Companion plugin for Clavain. Provides scored triage, LLM-based domain classification, content slicing, knowledge injection, parallel multi-agent research, and quality-tiered agent lifecycle management.
+Multi-agent review and research engine — 20 agents (12 core review + 5 research + 1 melange worker + 2 lazy module specialists), 10 commands, 7 skills (3 core flux engines + 4 lazy Pollard modules: agent-native-architecture, dialectic, interpeer-engine, intertrace), 2 MCP servers (exa, openrouter-dispatch). Companion plugin for Clavain. Provides scored triage, LLM-based domain classification, content slicing, knowledge injection, parallel multi-agent research, and quality-tiered agent lifecycle management.
 
 ## Protocol Specification
 
@@ -17,11 +17,12 @@ The flux-drive review protocol is documented in `docs/spec/` (flux-drive-spec 1.
 claude --plugin-dir /path/to/interflux
 
 # Validate structure
-ls skills/*/SKILL.md | wc -l          # Should be 3 (flux-engine, flux-melange-engine, flux-review-engine; flux-research skill removed in v0.2.61, flux-review extracted from command in BP-C4)
+ls skills/*/SKILL.md | wc -l          # Should be 7 (3 core engines + 4 lazy Pollard modules: agent-native-architecture, dialectic, interpeer-engine, intertrace)
 ls agents/review/*.md | wc -l         # Should be 12
 ls agents/research/*.md | wc -l       # Should be 5
-ls commands/*.md | wc -l              # Should be 8
-python3 -c "import json; d=json.load(open('.claude-plugin/plugin.json')); print(list(d['mcpServers'].keys()))"  # ['exa']
+ls agents/modules/*.md | wc -l        # Should be 2 (agent-native-reviewer, fd-integration)
+ls commands/*.md | wc -l              # Should be 10
+python3 -c "import json; d=json.load(open('.claude-plugin/plugin.json')); print(list(d['mcpServers'].keys()))"  # ['exa', 'openrouter-dispatch']
 grep -l '## Research Directives' config/flux-drive/domains/*.md | wc -l  # Should be 11
 python3 -c "import json; json.load(open('.claude-plugin/plugin.json'))"  # Manifest check
 ```
