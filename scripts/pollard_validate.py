@@ -1,27 +1,37 @@
 #!/usr/bin/env python3
-"""Offline, deterministic, read-only validator for pollard/0.1 records.
+"""Offline, deterministic, read-only validator for pollard/0.1 and pollard/0.2 records.
 
 Zero model calls, zero network access, zero filesystem writes, and zero numeric
-convergence scoring. See docs/spec/contracts/pollard-0.1.md for the contract.
+convergence scoring. See docs/spec/contracts/pollard-0.1.md and
+docs/spec/contracts/pollard-0.2.md for the contracts.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import re
+import stat
+import subprocess
 import sys
+import unicodedata
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 SCHEMA_VERSION = "pollard/0.1"
+SCHEMA_VERSION_0_1 = "pollard/0.1"
+SCHEMA_VERSION_0_2 = "pollard/0.2"
+SUPPORTED_SCHEMA_VERSIONS = frozenset({SCHEMA_VERSION_0_1, SCHEMA_VERSION_0_2})
 
 _UNSET = object()
 
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 SOURCE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+GIT_COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
+GIT_REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$")
 # Bound line numbers to 1..9 digits (<= 999,999,999) to prevent oversized int parsing.
 POINTER_RE = re.compile(
     r"^([A-Za-z0-9][A-Za-z0-9._:-]{0,63})@L?([1-9][0-9]{0,8})(?:-L?([1-9][0-9]{0,8}))?$"
@@ -30,6 +40,29 @@ EXTERNAL_URI_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://")
 RFC3339_UTC_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|\+00:00)$"
 )
+
+INLINE_CODE_RE = re.compile(r"`[^`]*`")
+HTML_ENTITY_RE = re.compile(
+    r"&(?:#[0-9]{1,7}|#x[0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});"
+)
+ABBREV_RE = re.compile(
+    r"(?:"
+    r"(?i:\bet\s+al\.)"
+    r"|(?i:\b(?:e\.g|i\.e|a\.m|p\.m)\.)"
+    r"|\bU\.S\.(?:A\.)?"
+    r"|\bU\.K\."
+    r"|(?i:\b(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.)"
+    r"|(?i:\b(?:Corp|Inc|Ltd|Sec|Art|Fig|Eq|vs|cf|approx|est|Dr|Mr|Mrs|Ms|Prof|St)\.)"
+    r"|(?i:\bno\.)(?=\s*\d)"
+    r"|(?i:\betc\.)(?=\s+[a-z0-9,(]|[\)\]]\s+[a-z])"
+    r")"
+)
+MULTI_SENTENCE_RE = re.compile(r"""[.!?]["'\)\]\u201d\u2019]*\s+\S""")
+EMBEDDED_SHA256_RE = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])")
+MAX_ATOMIC_CLAIM_CHARS = 280
+GIT_SUBPROCESS_TIMEOUT_SECS = 15
+MAX_GIT_BLOB_BYTES = 16 * 1024 * 1024  # 16 MiB hard cap
+MAX_SOURCE_FILE_BYTES = MAX_GIT_BLOB_BYTES
 
 VISIBILITY_VALUES = frozenset({"private", "internal", "public"})
 CLAIM_KINDS = frozenset(
@@ -75,13 +108,21 @@ TOP_LEVEL_REQUIRED = frozenset(
         "outcome",
     }
 )
-TOP_LEVEL_ALLOWED = TOP_LEVEL_REQUIRED | frozenset(
+TOP_LEVEL_ALLOWED_0_1 = TOP_LEVEL_REQUIRED | frozenset(
     {"insight_ref", "positions", "status_changes"}
 )
-SOURCE_ALLOWED = frozenset(
+TOP_LEVEL_ALLOWED_0_2 = TOP_LEVEL_ALLOWED_0_1 | frozenset(
+    {"brief_ref", "sources_root", "next_checks"}
+)
+TOP_LEVEL_ALLOWED = TOP_LEVEL_ALLOWED_0_1
+
+SOURCE_ALLOWED_0_1 = frozenset(
     {"id", "uri", "version", "sha256", "assessment", "snapshot_path", "origin_id"}
 )
-CLAIM_ALLOWED = frozenset(
+SOURCE_ALLOWED_0_2 = SOURCE_ALLOWED_0_1 | frozenset({"git_repo", "git_path"})
+SOURCE_ALLOWED = SOURCE_ALLOWED_0_1
+
+CLAIM_ALLOWED_0_1 = frozenset(
     {
         "id",
         "statement",
@@ -94,15 +135,36 @@ CLAIM_ALLOWED = frozenset(
         "reviewers",
     }
 )
-COUNTER_ALLOWED = frozenset(
+CLAIM_ALLOWED_0_2 = frozenset(
+    {
+        "id",
+        "statement",
+        "kind",
+        "supports",
+        "evidence_kind",
+        "counter",
+        "limits",
+        "reviewers",
+    }
+)
+CLAIM_ALLOWED = CLAIM_ALLOWED_0_1
+CLAIM_REMOVED_0_2 = {
+    "confidence": "removed in pollard/0.2; use limits[] and next_checks[] instead"
+}
+
+COUNTER_ALLOWED_0_1 = frozenset(
     {"id", "summary", "status", "author", "model_family", "source_ref"}
 )
+COUNTER_ALLOWED_0_2 = COUNTER_ALLOWED_0_1 | frozenset({"check"})
+COUNTER_ALLOWED = COUNTER_ALLOWED_0_1
+
 POSITION_ALLOWED = frozenset(
     {"id", "author", "stance", "prediction", "test", "model_family"}
 )
 RECOMMENDATION_ALLOWED = frozenset({"id", "summary", "claim_ids"})
 DECISION_ALLOWED = frozenset({"receipt_id", "decided_at", "status", "authority"})
 EXPERIMENT_ALLOWED = frozenset({"prediction", "falsifier", "owner", "status"})
+NEXT_CHECK_ALLOWED = frozenset({"id", "description", "owner", "cost"})
 RECEIPT_STATE_ALLOWED = frozenset(
     {"status", "receipt_id", "observed_at", "evidence_ref"}
 )
@@ -130,7 +192,18 @@ def _reject_non_finite(token: str) -> Any:
 
 def load_strict_json(path: Path) -> Any:
     """Read UTF-8 JSON fail-closed: rejects duplicate keys, NaN, huge ints, deep recursion."""
-    raw = path.read_text(encoding="utf-8")
+    st = path.stat()
+    if st.st_size > MAX_SOURCE_FILE_BYTES:
+        raise StrictJSONError(
+            f"JSON file {path} size {st.st_size} bytes exceeds maximum {MAX_SOURCE_FILE_BYTES} bytes"
+        )
+    with path.open("rb") as fh:
+        raw_bytes = fh.read(MAX_SOURCE_FILE_BYTES + 1)
+    if len(raw_bytes) > MAX_SOURCE_FILE_BYTES:
+        raise StrictJSONError(
+            f"JSON file {path} exceeds maximum {MAX_SOURCE_FILE_BYTES} bytes"
+        )
+    raw = raw_bytes.decode("utf-8")
     try:
         return json.loads(
             raw,
@@ -143,8 +216,18 @@ def load_strict_json(path: Path) -> Any:
         raise StrictJSONError(f"invalid JSON in {path}: {exc}") from exc
 
 
+def _strip_cf(text: str) -> str:
+    """Remove Unicode Cf (format) characters such as ZWSP, BOM, and word joiners."""
+    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+
+
 def _is_non_empty_str(value: Any) -> bool:
-    return isinstance(value, str) and bool(value.strip())
+    if not isinstance(value, str):
+        return False
+    return any(
+        not ch.isspace() and unicodedata.category(ch) != "Cf"
+        for ch in value
+    )
 
 
 def _str_in(value: Any, allowed: frozenset[str]) -> bool:
@@ -153,6 +236,10 @@ def _str_in(value: Any, allowed: frozenset[str]) -> bool:
 
 def _has_forbidden_path_chars(text: str) -> bool:
     return "\x00" in text or any(0xD800 <= ord(ch) <= 0xDFFF for ch in text)
+
+
+def _has_control_chars(text: str) -> bool:
+    return any(ord(ch) < 32 or ord(ch) == 127 for ch in text)
 
 
 def _parse_utc_rfc3339(value: Any) -> datetime | None:
@@ -193,11 +280,17 @@ def _check_keys(
     allowed: frozenset[str],
     path: str,
     errors: list[str],
+    *,
+    removed_fields: dict[str, str] | None = None,
 ) -> None:
     for key in sorted(obj.keys()):
         if key in FORBIDDEN_KEYS:
             errors.append(
                 f"{path}.{key}: forbidden field {key!r} (no merged consensus or numeric scores)"
+            )
+        elif removed_fields and key in removed_fields:
+            errors.append(
+                f"{path}.{key}: unknown/removed field {key!r} ({removed_fields[key]})"
             )
         elif key not in allowed:
             errors.append(f"{path}.{key}: unknown field {key!r}")
@@ -217,22 +310,235 @@ def _parse_pointer(pointer: Any) -> tuple[str, int, int] | None:
     return source_id, start, end
 
 
+def _validate_relative_path(
+    value: Any,
+    label: str,
+    errors: list[str],
+    *,
+    allow_dot: bool = False,
+) -> str | None:
+    """Validate a strictly relative POSIX path (no absolute, .., backslash, URI, or control chars)."""
+    if not _is_non_empty_str(value):
+        errors.append(f"{label}: must be a non-empty relative path string")
+        return None
+    if _has_forbidden_path_chars(value) or _has_control_chars(value):
+        errors.append(
+            f"{label}: path contains NUL byte, control char, or invalid Unicode surrogate"
+        )
+        return None
+    if EXTERNAL_URI_RE.match(value):
+        errors.append(f"{label}: external URI not allowed; expected a relative path")
+        return None
+    if "\\" in value:
+        errors.append(f"{label}: backslash not allowed in relative path {value!r}")
+        return None
+    p = Path(value)
+    pp = PurePosixPath(value)
+    if p.is_absolute() or pp.is_absolute():
+        errors.append(f"{label}: absolute path {value!r} rejected")
+        return None
+    if ".." in p.parts or ".." in pp.parts:
+        errors.append(f"{label}: parent traversal '..' rejected in {value!r}")
+        return None
+    if not allow_dot and value.strip() in (".", "./"):
+        errors.append(f"{label}: path must reference a file, not {value!r}")
+        return None
+    return value
+
+
+def _resolve_contained_path(
+    rel_path: str,
+    root: Path,
+    label: str,
+    root_label: str,
+    errors: list[str],
+    *,
+    expect_dir: bool,
+) -> Path | None:
+    """Resolve rel_path strictly inside root without symlink escape."""
+    try:
+        root_resolved = root.resolve(strict=True)
+        resolved = (root_resolved / Path(rel_path)).resolve(strict=True)
+    except FileNotFoundError:
+        kind = "directory" if expect_dir else "file"
+        errors.append(f"{label}: {kind} not found: {rel_path!r}")
+        return None
+    except (OSError, ValueError, RuntimeError, UnicodeError) as exc:
+        errors.append(f"{label}: cannot resolve {rel_path!r}: {exc}")
+        return None
+
+    if not resolved.is_relative_to(root_resolved):
+        errors.append(f"{label}: path escapes {root_label}: {rel_path!r}")
+        return None
+
+    if expect_dir:
+        if not resolved.is_dir():
+            errors.append(f"{label}: resolved path is not a directory: {rel_path!r}")
+            return None
+    else:
+        if not resolved.is_file():
+            errors.append(f"{label}: resolved path is not a regular file: {rel_path!r}")
+            return None
+    return resolved
+
+
+def _read_bounded_bytes(
+    resolved: Path,
+    max_bytes: int,
+    label: str,
+    rel_desc: str,
+    errors: list[str],
+) -> bytes | None:
+    """Read a regular file fail-closed up to max_bytes to prevent OOM."""
+    try:
+        st = resolved.stat()
+    except (OSError, ValueError, RuntimeError) as exc:
+        errors.append(f"{label}: cannot stat {rel_desc!r}: {exc}")
+        return None
+    if not stat.S_ISREG(st.st_mode):
+        errors.append(f"{label}: resolved path is not a regular file: {rel_desc!r}")
+        return None
+    if st.st_size > max_bytes:
+        errors.append(
+            f"{label}: file {rel_desc!r} size {st.st_size} bytes exceeds maximum {max_bytes} bytes"
+        )
+        return None
+    try:
+        with resolved.open("rb") as fh:
+            raw = fh.read(max_bytes + 1)
+    except (OSError, ValueError, RuntimeError) as exc:
+        errors.append(f"{label}: cannot read {rel_desc!r}: {exc}")
+        return None
+    if len(raw) > max_bytes:
+        errors.append(
+            f"{label}: file {rel_desc!r} exceeds maximum {max_bytes} bytes"
+        )
+        return None
+    return raw
+
+
+def _verify_brief_file(
+    brief_ref: str,
+    root: Path,
+    root_label: str,
+    errors: list[str],
+) -> bool:
+    """Verify brief_ref resolves strictly within root to a bounded non-empty UTF-8 file."""
+    resolved = _resolve_contained_path(
+        brief_ref,
+        root,
+        "root.brief_ref",
+        root_label,
+        errors,
+        expect_dir=False,
+    )
+    if resolved is None:
+        return False
+    raw = _read_bounded_bytes(
+        resolved, MAX_SOURCE_FILE_BYTES, "root.brief_ref", brief_ref, errors
+    )
+    if raw is None:
+        return False
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        errors.append(f"root.brief_ref: brief file is not valid UTF-8: {exc}")
+        return False
+    if not _is_non_empty_str(text):
+        errors.append(f"root.brief_ref: brief file is empty: {brief_ref!r}")
+        return False
+    return True
+
+
+def _validate_git_repo_name(value: Any, label: str, errors: list[str]) -> str | None:
+    if not _is_non_empty_str(value):
+        errors.append(f"{label}: required non-empty git repository name")
+        return None
+    if _has_forbidden_path_chars(value) or _has_control_chars(value):
+        errors.append(f"{label}: contains forbidden control/surrogate characters")
+        return None
+    if (
+        GIT_REPO_RE.fullmatch(value) is None
+        or value.endswith("/")
+        or "//" in value
+        or ".." in PurePosixPath(value).parts
+        or "." in PurePosixPath(value).parts
+    ):
+        errors.append(
+            f"{label}: invalid git_repo {value!r} (expected safe repo identifier without '.'/'..' or leading/trailing '/')"
+        )
+        return None
+    return value
+
+
+def _validate_git_path(value: Any, label: str, errors: list[str]) -> str | None:
+    if not _is_non_empty_str(value):
+        errors.append(f"{label}: required non-empty repository-relative git_path")
+        return None
+    if _has_forbidden_path_chars(value) or _has_control_chars(value):
+        errors.append(
+            f"{label}: path contains NUL byte, control char, or invalid Unicode surrogate"
+        )
+        return None
+    if EXTERNAL_URI_RE.match(value):
+        errors.append(f"{label}: external URI not allowed in git_path {value!r}")
+        return None
+    if (
+        "\\" in value
+        or value.startswith("/")
+        or value.endswith("/")
+        or "//" in value
+        or Path(value).is_absolute()
+    ):
+        errors.append(
+            f"{label}: git_path {value!r} must be a canonical relative POSIX path"
+        )
+        return None
+    segments = value.split("/")
+    if any(seg in ("", ".", "..") for seg in segments):
+        errors.append(
+            f"{label}: git_path {value!r} must not contain empty, '.', or '..' path segments"
+        )
+        return None
+    return value
+
+
+def _check_atomic_claim_statement(statement: str) -> list[str]:
+    """Detect bundled multi-fact claim statements deterministically (pollard/0.2 warning)."""
+    s = statement.strip()
+    reasons: list[str] = []
+    if len(s) > MAX_ATOMIC_CLAIM_CHARS:
+        reasons.append(f"exceeds {MAX_ATOMIC_CLAIM_CHARS} chars ({len(s)})")
+    if "\n" in s:
+        reasons.append("multiple lines")
+    masked = INLINE_CODE_RE.sub("CODE", s)
+    masked_no_entities = HTML_ENTITY_RE.sub("ENT", masked)
+    if ";" in masked_no_entities:
+        reasons.append("semicolon-chained clauses")
+    masked_sent = ABBREV_RE.sub("ABBR", masked_no_entities).replace("...", "ELLIPSIS")
+    if MULTI_SENTENCE_RE.search(masked_sent):
+        reasons.append("multiple sentences")
+    return reasons
+
+
 def _resolve_source_file(
     source: dict[str, Any],
     sources_root: Path,
     source_path_label: str,
     errors: list[str],
+    *,
+    root_label: str = "--sources-root",
 ) -> tuple[bytes, int] | None:
     """Resolve and verify a pinned source strictly within sources_root."""
     rel_candidate = source.get("snapshot_path")
     if rel_candidate is None:
         uri = source.get("uri")
         if not _is_non_empty_str(uri):
-            errors.append(f"{source_path_label}: missing or invalid uri for --sources-root")
+            errors.append(f"{source_path_label}: missing or invalid uri for {root_label}")
             return None
         if EXTERNAL_URI_RE.match(uri):
             errors.append(
-                f"{source_path_label}: external URI requires local snapshot_path under --sources-root"
+                f"{source_path_label}: external URI requires local snapshot_path under {root_label}"
             )
             return None
         rel_candidate = uri
@@ -251,7 +557,7 @@ def _resolve_source_file(
         candidate_path = Path(rel_candidate)
         if candidate_path.is_absolute():
             errors.append(
-                f"{source_path_label}: absolute path {rel_candidate!r} rejected under --sources-root"
+                f"{source_path_label}: absolute path {rel_candidate!r} rejected under {root_label}"
             )
             return None
 
@@ -271,21 +577,14 @@ def _resolve_source_file(
 
     if not resolved.is_relative_to(root_resolved):
         errors.append(
-            f"{source_path_label}: path escapes --sources-root: {rel_candidate!r}"
+            f"{source_path_label}: path escapes {root_label}: {rel_candidate!r}"
         )
         return None
 
-    try:
-        if not resolved.is_file():
-            errors.append(
-                f"{source_path_label}: resolved path is not a regular file: {rel_candidate!r}"
-            )
-            return None
-        raw_bytes = resolved.read_bytes()
-    except (OSError, ValueError, RuntimeError) as exc:
-        errors.append(
-            f"{source_path_label}: cannot read {rel_candidate!r}: {exc}"
-        )
+    raw_bytes = _read_bounded_bytes(
+        resolved, MAX_SOURCE_FILE_BYTES, source_path_label, rel_candidate, errors
+    )
+    if raw_bytes is None:
         return None
 
     actual_sha = hashlib.sha256(raw_bytes).hexdigest()
@@ -300,6 +599,290 @@ def _resolve_source_file(
         text = raw_bytes.decode("utf-8")
     except UnicodeDecodeError as exc:
         errors.append(f"{source_path_label}: source is not valid UTF-8: {exc}")
+        return None
+
+    return raw_bytes, _count_lines(text)
+
+
+def _build_hardened_git_env(ceiling_dir: Path) -> dict[str, str]:
+    """Build an isolated, offline, non-executing git environment.
+
+    Strips all inherited GIT_* variables so GIT_DIR/GIT_OBJECT_DIRECTORY/
+    GIT_ALTERNATE_OBJECT_DIRECTORIES/etc. cannot spoof objects or redirect repos,
+    disables partial-clone lazy fetching and all transport protocols, ignores
+    refs/replace substitutions, enforces safe.bareRepository=explicit, and
+    disables core.fsmonitor.
+    """
+    git_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    git_env.update(
+        {
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_CEILING_DIRECTORIES": str(ceiling_dir),
+            "GIT_NO_LAZY_FETCH": "1",
+            "GIT_ALLOW_PROTOCOL": "",
+            "GIT_NO_REPLACE_OBJECTS": "1",
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": "safe.bareRepository",
+            "GIT_CONFIG_VALUE_0": "explicit",
+            "GIT_CONFIG_KEY_1": "core.fsmonitor",
+            "GIT_CONFIG_VALUE_1": "false",
+        }
+    )
+    return git_env
+
+
+def _resolve_git_source(
+    source: dict[str, Any],
+    git_repos: dict[str, Path] | None,
+    git_root: Path | None,
+    source_path_label: str,
+    errors: list[str],
+) -> tuple[bytes, int] | None:
+    """Verify a pinned git regular-file blob byte-for-byte with hardened git invocations."""
+    repo_name = source.get("git_repo")
+    git_path = source.get("git_path")
+    commit = source.get("version")
+    expected_sha = source.get("sha256")
+
+    # Skip execution if static schema fields already failed validation.
+    if (
+        not isinstance(repo_name, str)
+        or not isinstance(git_path, str)
+        or _has_forbidden_path_chars(repo_name)
+        or _has_control_chars(repo_name)
+        or _has_forbidden_path_chars(git_path)
+        or _has_control_chars(git_path)
+        or not isinstance(commit, str)
+        or GIT_COMMIT_RE.fullmatch(commit) is None
+        or not isinstance(expected_sha, str)
+        or SHA256_RE.fullmatch(expected_sha) is None
+    ):
+        return None
+
+    repo_dir: Path | None = None
+    git_cmd_prefix: list[str]
+    if git_repos is not None and repo_name in git_repos:
+        candidate = git_repos[repo_name]
+        try:
+            resolved_repo = candidate.resolve(strict=True)
+        except (FileNotFoundError, OSError, ValueError, RuntimeError) as exc:
+            errors.append(
+                f"{source_path_label}: cannot resolve --git-repos path for {repo_name!r}: {exc}"
+            )
+            return None
+        if not resolved_repo.is_dir():
+            errors.append(
+                f"{source_path_label}: --git-repos path for {repo_name!r} is not a directory"
+            )
+            return None
+        repo_dir = resolved_repo
+        if (repo_dir / ".git").exists():
+            git_cmd_prefix = ["git", "--no-pager", "--literal-pathspecs", "-C", str(repo_dir)]
+        elif (repo_dir / "HEAD").is_file() and (repo_dir / "objects").is_dir():
+            # Explicit bare repo passed via --git-repos: requires explicit --git-dir under safe.bareRepository=explicit
+            git_cmd_prefix = ["git", "--no-pager", "--literal-pathspecs", "--git-dir", str(repo_dir)]
+        else:
+            git_cmd_prefix = ["git", "--no-pager", "--literal-pathspecs", "-C", str(repo_dir)]
+    elif git_root is not None:
+        repo_dir = _resolve_contained_path(
+            repo_name,
+            git_root,
+            f"{source_path_label}.git_repo",
+            "--git-root",
+            errors,
+            expect_dir=True,
+        )
+        if repo_dir is None:
+            return None
+        # Reject bare/embedded repositories under --git-root before ever invoking git.
+        git_marker = repo_dir / ".git"
+        if not git_marker.exists():
+            errors.append(
+                f"{source_path_label}.git_repo: {repo_name!r} under --git-root is not a non-bare git worktree root (missing .git; embedded/bare repositories are rejected)"
+            )
+            return None
+        if git_marker.is_symlink():
+            try:
+                resolved_marker = git_marker.resolve(strict=True)
+                git_root_resolved = git_root.resolve(strict=True)
+            except (OSError, ValueError, RuntimeError) as exc:
+                errors.append(
+                    f"{source_path_label}.git_repo: cannot resolve .git for {repo_name!r}: {exc}"
+                )
+                return None
+            if not resolved_marker.is_relative_to(git_root_resolved):
+                errors.append(
+                    f"{source_path_label}.git_repo: .git symlink escapes --git-root for {repo_name!r}"
+                )
+                return None
+        git_cmd_prefix = ["git", "--no-pager", "--literal-pathspecs", "-C", str(repo_dir)]
+    else:
+        errors.append(
+            f"{source_path_label}: git_repo {repo_name!r} not found in --git-repos or --git-root"
+        )
+        return None
+
+    spec = f"{commit}:{git_path}"
+    git_env = _build_hardened_git_env(repo_dir.parent)
+
+    # 1. Verify version is an actual git commit (reject tree/blob/tag SHAs and missing objects).
+    try:
+        commit_type_proc = subprocess.run(
+            [*git_cmd_prefix, "cat-file", "-t", commit],
+            capture_output=True,
+            check=False,
+            timeout=GIT_SUBPROCESS_TIMEOUT_SECS,
+            env=git_env,
+        )
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        errors.append(f"{source_path_label}: git cat-file -t failed: {exc}")
+        return None
+
+    if commit_type_proc.returncode != 0:
+        detail = commit_type_proc.stderr.decode("utf-8", errors="replace").strip()
+        errors.append(
+            f"{source_path_label}: git object not found ({repo_name}@{commit})"
+            + (f": {detail}" if detail else "")
+        )
+        return None
+
+    commit_type = commit_type_proc.stdout.decode("utf-8", errors="replace").strip()
+    if commit_type != "commit":
+        errors.append(
+            f"{source_path_label}: git version is not a commit ({repo_name}@{commit} has type {commit_type!r})"
+        )
+        return None
+
+    # 2. Verify tree entry mode is a regular file (100644/100755); reject symlinks (120000),
+    # gitlinks/submodules (160000), and trees (040000).
+    try:
+        ls_proc = subprocess.run(
+            [*git_cmd_prefix, "ls-tree", "-z", commit, "--", git_path],
+            capture_output=True,
+            check=False,
+            timeout=GIT_SUBPROCESS_TIMEOUT_SECS,
+            env=git_env,
+        )
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        errors.append(f"{source_path_label}: git ls-tree failed: {exc}")
+        return None
+
+    if ls_proc.returncode != 0:
+        detail = ls_proc.stderr.decode("utf-8", errors="replace").strip()
+        errors.append(
+            f"{source_path_label}: git object not found ({repo_name}@{spec})"
+            + (f": {detail}" if detail else "")
+        )
+        return None
+
+    matched_entry: tuple[str, str, str] | None = None
+    for raw_entry in ls_proc.stdout.split(b"\x00"):
+        if not raw_entry or b"\t" not in raw_entry:
+            continue
+        meta_b, path_b = raw_entry.split(b"\t", 1)
+        try:
+            entry_path = path_b.decode("utf-8")
+            meta_parts = meta_b.decode("ascii").split(" ")
+        except UnicodeDecodeError:
+            continue
+        if len(meta_parts) == 3 and entry_path == git_path:
+            matched_entry = (meta_parts[0], meta_parts[1], meta_parts[2])
+            break
+
+    if matched_entry is None:
+        errors.append(
+            f"{source_path_label}: git object not found ({repo_name}@{spec})"
+        )
+        return None
+
+    entry_mode, entry_type, _entry_oid = matched_entry
+    if entry_type != "blob":
+        errors.append(
+            f"{source_path_label}: git object {spec!r} has mode {entry_mode!r} and type {entry_type!r}, expected 'blob'"
+        )
+        return None
+    if entry_mode not in ("100644", "100755"):
+        errors.append(
+            f"{source_path_label}: git object {spec!r} has non-regular mode {entry_mode!r} (symlinks and special git modes rejected; expected '100644' or '100755')"
+        )
+        return None
+
+    # 3. Enforce hard blob size cap BEFORE reading blob bytes (prevents OOM DoS & lazy fetch).
+    try:
+        size_proc = subprocess.run(
+            [*git_cmd_prefix, "cat-file", "-s", spec],
+            capture_output=True,
+            check=False,
+            timeout=GIT_SUBPROCESS_TIMEOUT_SECS,
+            env=git_env,
+        )
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        errors.append(f"{source_path_label}: git cat-file -s failed: {exc}")
+        return None
+
+    if size_proc.returncode != 0:
+        detail = size_proc.stderr.decode("utf-8", errors="replace").strip()
+        errors.append(
+            f"{source_path_label}: git object not found ({repo_name}@{spec})"
+            + (f": {detail}" if detail else "")
+        )
+        return None
+
+    size_text = size_proc.stdout.decode("utf-8", errors="replace").strip()
+    try:
+        blob_size = int(size_text)
+    except ValueError:
+        errors.append(
+            f"{source_path_label}: git cat-file -s returned non-integer size {size_text!r} for {spec!r}"
+        )
+        return None
+    if blob_size < 0 or blob_size > MAX_GIT_BLOB_BYTES:
+        errors.append(
+            f"{source_path_label}: git blob {spec!r} size {blob_size} bytes exceeds maximum {MAX_GIT_BLOB_BYTES} bytes"
+        )
+        return None
+
+    # 4. Read bounded blob bytes and verify byte-for-byte sha256 + UTF-8 + LF line count.
+    try:
+        blob_proc = subprocess.run(
+            [*git_cmd_prefix, "cat-file", "-p", spec],
+            capture_output=True,
+            check=False,
+            timeout=GIT_SUBPROCESS_TIMEOUT_SECS,
+            env=git_env,
+        )
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        errors.append(f"{source_path_label}: git cat-file -p failed: {exc}")
+        return None
+
+    if blob_proc.returncode != 0:
+        detail = blob_proc.stderr.decode("utf-8", errors="replace").strip()
+        errors.append(
+            f"{source_path_label}: git cat-file -p failed ({repo_name}@{spec})"
+            + (f": {detail}" if detail else "")
+        )
+        return None
+
+    raw_bytes = blob_proc.stdout
+    if len(raw_bytes) > MAX_GIT_BLOB_BYTES:
+        errors.append(
+            f"{source_path_label}: git blob {spec!r} exceeds maximum {MAX_GIT_BLOB_BYTES} bytes"
+        )
+        return None
+
+    actual_sha = hashlib.sha256(raw_bytes).hexdigest()
+    if actual_sha != expected_sha:
+        errors.append(
+            f"{source_path_label}: git blob sha256 mismatch (expected {expected_sha}, got {actual_sha})"
+        )
+        return None
+
+    try:
+        text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        errors.append(
+            f"{source_path_label}: git blob {spec!r} is not valid UTF-8: {exc}"
+        )
         return None
 
     return raw_bytes, _count_lines(text)
@@ -337,7 +920,7 @@ def _validate_receipt_state(
 
 
 def _extract_objection_details(record: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Return mapping of counter/objection id -> {status, summary, author, claim_id}."""
+    """Return mapping of counter/objection id -> {status, summary, author, claim_id, check}."""
     out: dict[str, dict[str, Any]] = {}
     claims = record.get("claims")
     if not isinstance(claims, list):
@@ -357,6 +940,7 @@ def _extract_objection_details(record: dict[str, Any]) -> dict[str, dict[str, An
                     "summary": c.get("summary"),
                     "author": c.get("author"),
                     "claim_id": claim_id,
+                    "check": c.get("check"),
                 }
     return out
 
@@ -370,6 +954,18 @@ def _extract_claim_statements(record: dict[str, Any]) -> dict[str, Any]:
     for claim in claims:
         if isinstance(claim, dict) and _is_non_empty_str(claim.get("id")):
             out[claim["id"]] = claim.get("statement")
+    return out
+
+
+def _extract_next_check_ids(record: dict[str, Any]) -> set[str]:
+    """Return set of next_checks[].id declared in record."""
+    out: set[str] = set()
+    ncs = record.get("next_checks")
+    if not isinstance(ncs, list):
+        return out
+    for nc in ncs:
+        if isinstance(nc, dict) and _is_non_empty_str(nc.get("id")):
+            out.add(nc["id"])
     return out
 
 
@@ -489,9 +1085,13 @@ def validate_record(
     record: Any,
     *,
     sources_root: Path | None = None,
+    record_dir: Path | None = None,
+    brief_root: Path | None = None,
+    git_repos: dict[str, Path] | None = None,
+    git_root: Path | None = None,
     previous: Any = _UNSET,
 ) -> dict[str, Any]:
-    """Validate a pollard/0.1 record deterministically and read-only.
+    """Validate a pollard/0.1 or pollard/0.2 record deterministically and read-only.
 
     Returns a JSON-serializable report with keys:
       ok, schema_version, sources_verified, errors, warnings, accounting
@@ -502,22 +1102,33 @@ def validate_record(
     if not isinstance(record, dict):
         return {
             "ok": False,
-            "schema_version": SCHEMA_VERSION,
+            "schema_version": SCHEMA_VERSION_0_1,
             "sources_verified": False,
             "errors": ["root: record must be a JSON object"],
             "warnings": [],
             "accounting": {},
         }
 
-    _check_keys(record, TOP_LEVEL_ALLOWED, "root", errors)
+    raw_version = record.get("schema_version")
+    is_v02 = raw_version == SCHEMA_VERSION_0_2
+    report_schema_version = (
+        raw_version if _str_in(raw_version, SUPPORTED_SCHEMA_VERSIONS) else SCHEMA_VERSION_0_1
+    )
+
+    top_level_allowed = TOP_LEVEL_ALLOWED_0_2 if is_v02 else TOP_LEVEL_ALLOWED_0_1
+    source_allowed = SOURCE_ALLOWED_0_2 if is_v02 else SOURCE_ALLOWED_0_1
+    claim_allowed = CLAIM_ALLOWED_0_2 if is_v02 else CLAIM_ALLOWED_0_1
+    counter_allowed = COUNTER_ALLOWED_0_2 if is_v02 else COUNTER_ALLOWED_0_1
+
+    _check_keys(record, top_level_allowed, "root", errors)
     for req in sorted(TOP_LEVEL_REQUIRED):
         if req not in record:
             errors.append(f"root.{req}: missing required field")
 
     # 1. Core scalar metadata
-    if record.get("schema_version") != SCHEMA_VERSION:
+    if not _str_in(raw_version, SUPPORTED_SCHEMA_VERSIONS):
         errors.append(
-            f"root.schema_version: expected {SCHEMA_VERSION!r}, got {record.get('schema_version')!r}"
+            f"root.schema_version: expected one of {sorted(SUPPORTED_SCHEMA_VERSIONS)}, got {raw_version!r}"
         )
     if not (isinstance(record.get("id"), str) and ID_RE.fullmatch(record["id"])):
         errors.append("root.id: must match ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -544,9 +1155,62 @@ def validate_record(
         if not _is_non_empty_str(record["insight_ref"]):
             errors.append("root.insight_ref: must be null or a non-empty string")
 
+    # 1b. pollard/0.2 optional brief_ref and declared sources_root
+    brief_verified: bool | None = None
+    if is_v02 and "brief_ref" in record and record["brief_ref"] is not None:
+        brief_rel = _validate_relative_path(
+            record["brief_ref"], "root.brief_ref", errors, allow_dot=False
+        )
+        if brief_rel is not None:
+            if brief_root is not None:
+                brief_verified = _verify_brief_file(
+                    brief_rel, brief_root, "--brief-root", errors
+                )
+            elif sources_root is not None:
+                brief_verified = _verify_brief_file(
+                    brief_rel, sources_root, "--sources-root", errors
+                )
+            else:
+                brief_verified = False
+                warnings.append(
+                    "brief_verified=false: neither --brief-root nor --sources-root supplied; brief_ref not verified on disk"
+                )
+        else:
+            brief_verified = False
+
+    declared_sources_root: str | None = None
+    if is_v02 and "sources_root" in record and record["sources_root"] is not None:
+        declared_sources_root = _validate_relative_path(
+            record["sources_root"], "root.sources_root", errors, allow_dot=True
+        )
+
+    # Determine effective sources root: CLI --sources-root always overrides record.sources_root.
+    effective_sources_root: Path | None = None
+    sources_root_label = "--sources-root"
+    declared_sources_root_failed = False
+    if sources_root is not None:
+        effective_sources_root = sources_root
+        sources_root_label = "--sources-root"
+    elif is_v02 and declared_sources_root is not None and record_dir is not None:
+        resolved_sr = _resolve_contained_path(
+            declared_sources_root,
+            record_dir,
+            "root.sources_root",
+            "record directory",
+            errors,
+            expect_dir=True,
+        )
+        if resolved_sr is not None:
+            effective_sources_root = resolved_sr
+            sources_root_label = "sources_root"
+        else:
+            declared_sources_root_failed = True
+
     # 2. Sources
     sources_by_id: dict[str, dict[str, Any]] = {}
     origin_by_sha: dict[str, str] = {}
+    origin_by_git_repo: dict[str, str] = {}
+    valid_git_sids: set[str] = set()
     sources_raw = record.get("sources")
     if not isinstance(sources_raw, list) or len(sources_raw) == 0:
         errors.append("root.sources: must be a non-empty array")
@@ -556,7 +1220,7 @@ def validate_record(
             if not isinstance(src, dict):
                 errors.append(f"{sp}: must be an object")
                 continue
-            _check_keys(src, SOURCE_ALLOWED, sp, errors)
+            _check_keys(src, source_allowed, sp, errors)
             sid = src.get("id")
             if not (isinstance(sid, str) and SOURCE_ID_RE.fullmatch(sid)):
                 errors.append(f"{sp}.id: invalid source id {sid!r}")
@@ -582,13 +1246,43 @@ def validate_record(
                     errors.append(
                         f"{sp}.snapshot_path: must be a non-empty string when set"
                     )
-            if "origin_id" in src and src["origin_id"] is not None:
-                if not _is_non_empty_str(src["origin_id"]):
+
+            # origin_id: optional in 0.1; mandatory repo/document-level (non-hash) in 0.2
+            raw_oid = src.get("origin_id")
+            valid_oid_norm: str | None = None
+            if is_v02:
+                if not _is_non_empty_str(raw_oid):
+                    errors.append(
+                        f"{sp}.origin_id: required non-empty repo/document-level origin_id in pollard/0.2"
+                    )
+                else:
+                    oid_norm = raw_oid.strip()
+                    oid_stripped = _strip_cf(oid_norm)
+                    is_hash_like = (
+                        EMBEDDED_SHA256_RE.search(oid_norm) is not None
+                        or EMBEDDED_SHA256_RE.search(oid_stripped) is not None
+                    )
+                    if is_hash_like:
+                        errors.append(
+                            f"{sp}.origin_id: must name a repo/document-level origin, not contain a 64-hex sha256 digest ({oid_norm!r})"
+                        )
+                    else:
+                        valid_oid_norm = oid_norm
+                        if valid_sha:
+                            prev_oid = origin_by_sha.get(sha)
+                            if prev_oid is not None and prev_oid != oid_norm:
+                                errors.append(
+                                    f"{sp}.origin_id: conflicting origin_id {oid_norm!r} vs {prev_oid!r} for identical sha256 {sha}"
+                                )
+                            else:
+                                origin_by_sha[sha] = oid_norm
+            elif "origin_id" in src and raw_oid is not None:
+                if not _is_non_empty_str(raw_oid):
                     errors.append(
                         f"{sp}.origin_id: must be a non-empty string when set"
                     )
                 elif valid_sha:
-                    oid_norm = src["origin_id"].strip()
+                    oid_norm = raw_oid.strip()
                     prev_oid = origin_by_sha.get(sha)
                     if prev_oid is not None and prev_oid != oid_norm:
                         errors.append(
@@ -597,25 +1291,134 @@ def validate_record(
                     else:
                         origin_by_sha[sha] = oid_norm
 
-    # Verify all declared sources up front when --sources-root is supplied so
-    # unreferenced sources cannot smuggle broken hashes or path escapes.
+            # pollard/0.2 optional git_repo + git_path (paired with 40-hex commit SHA version)
+            if is_v02:
+                has_git_repo = "git_repo" in src and src["git_repo"] is not None
+                has_git_path = "git_path" in src and src["git_path"] is not None
+                if has_git_repo != has_git_path:
+                    errors.append(
+                        f"{sp}: git_repo and git_path must both be set together"
+                    )
+                elif has_git_repo and has_git_path:
+                    ok_repo = _validate_git_repo_name(
+                        src["git_repo"], f"{sp}.git_repo", errors
+                    )
+                    ok_path = _validate_git_path(
+                        src["git_path"], f"{sp}.git_path", errors
+                    )
+                    if ok_repo is not None and valid_oid_norm is not None:
+                        prev_repo_oid = origin_by_git_repo.get(ok_repo)
+                        if prev_repo_oid is not None and prev_repo_oid != valid_oid_norm:
+                            errors.append(
+                                f"{sp}.origin_id: conflicting origin_id {valid_oid_norm!r} vs {prev_repo_oid!r} for git_repo {ok_repo!r}"
+                            )
+                        else:
+                            origin_by_git_repo[ok_repo] = valid_oid_norm
+                    ver = src.get("version")
+                    ok_commit = (
+                        isinstance(ver, str) and GIT_COMMIT_RE.fullmatch(ver) is not None
+                    )
+                    if not ok_commit:
+                        errors.append(
+                            f"{sp}.version: git source requires 40-character lowercase hex commit SHA, got {ver!r}"
+                        )
+                    if (
+                        ok_repo is not None
+                        and ok_path is not None
+                        and ok_commit
+                        and valid_sha
+                        and isinstance(sid, str)
+                        and sid in sources_by_id
+                    ):
+                        valid_git_sids.add(sid)
+
+    # Verify all declared sources up front when --sources-root / record.sources_root /
+    # --git-repos / --git-root are supplied so unreferenced sources cannot smuggle
+    # broken hashes or path escapes.
     verified_line_counts: dict[str, int | None] = {}
-    sources_verified = False
-    if sources_root is None:
-        warnings.append(
-            "sources_verified=false: --sources-root omitted; pinned source hashes and line bounds were not verified against disk"
-        )
-    else:
-        source_errors_before = len(errors)
-        for sid, src in sources_by_id.items():
-            resolved = _resolve_source_file(
-                src,
-                sources_root,
-                f"sources[{sid}]",
-                errors,
+    verified_source_ids: set[str] = set()
+    unverified_file_sids: list[str] = []
+    unverified_git_sids: list[str] = []
+    git_verified_count = 0
+    has_git_config = (git_repos is not None) or (git_root is not None)
+
+    source_errors_before = len(errors)
+    if effective_sources_root is None and not has_git_config:
+        if not declared_sources_root_failed:
+            warnings.append(
+                "sources_verified=false: --sources-root omitted; pinned source hashes and line bounds were not verified against disk"
             )
-            verified_line_counts[sid] = resolved[1] if resolved is not None else None
-        sources_verified = bool(sources_by_id) and (len(errors) == source_errors_before)
+    else:
+        for sid, src in sources_by_id.items():
+            is_git_src = is_v02 and (
+                src.get("git_repo") is not None or src.get("git_path") is not None
+            )
+            has_snapshot = _is_non_empty_str(src.get("snapshot_path"))
+            if is_git_src:
+                ok_this = True
+                if has_git_config:
+                    if sid in valid_git_sids:
+                        res_git = _resolve_git_source(
+                            src, git_repos, git_root, f"sources[{sid}]", errors
+                        )
+                        if res_git is not None:
+                            verified_line_counts[sid] = res_git[1]
+                            git_verified_count += 1
+                        else:
+                            ok_this = False
+                    else:
+                        ok_this = False
+                else:
+                    # Never report git provenance as verified when --git-repos/--git-root
+                    # is omitted, even if snapshot_path is verified on disk.
+                    ok_this = False
+                    unverified_git_sids.append(sid)
+
+                if effective_sources_root is not None and has_snapshot:
+                    res_snap = _resolve_source_file(
+                        src,
+                        effective_sources_root,
+                        f"sources[{sid}]",
+                        errors,
+                        root_label=sources_root_label,
+                    )
+                    if res_snap is not None:
+                        verified_line_counts.setdefault(sid, res_snap[1])
+                    else:
+                        ok_this = False
+
+                if has_git_config and ok_this:
+                    verified_source_ids.add(sid)
+            else:
+                if effective_sources_root is not None:
+                    res_file = _resolve_source_file(
+                        src,
+                        effective_sources_root,
+                        f"sources[{sid}]",
+                        errors,
+                        root_label=sources_root_label,
+                    )
+                    if res_file is not None:
+                        verified_line_counts[sid] = res_file[1]
+                        verified_source_ids.add(sid)
+                else:
+                    unverified_file_sids.append(sid)
+
+        if unverified_file_sids:
+            warnings.append(
+                f"sources_verified=false: --sources-root omitted for non-git sources ({', '.join(sorted(unverified_file_sids))})"
+            )
+        if unverified_git_sids:
+            warnings.append(
+                f"sources_verified=false: --git-repos/--git-root omitted for git sources ({', '.join(sorted(unverified_git_sids))}); git provenance was not verified"
+            )
+
+    sources_verified = (
+        bool(sources_by_id)
+        and (len(verified_source_ids) == len(sources_by_id))
+        and (len(errors) == source_errors_before)
+        and not declared_sources_root_failed
+    )
 
     def verify_pointer(ptr: Any, ptr_label: str) -> str | None:
         parsed = _parse_pointer(ptr)
@@ -630,12 +1433,11 @@ def validate_record(
                 f"{ptr_label}: source_id {sid!r} not declared in sources[]"
             )
             return None
-        if sources_root is not None:
-            total_lines = verified_line_counts.get(sid)
-            if total_lines is not None and end > total_lines:
-                errors.append(
-                    f"{ptr_label}: line range {start}-{end} exceeds {sid} line count ({total_lines})"
-                )
+        total_lines = verified_line_counts.get(sid)
+        if total_lines is not None and end > total_lines:
+            errors.append(
+                f"{ptr_label}: line range {start}-{end} exceeds {sid} line count ({total_lines})"
+            )
         return sid
 
     # 3. Claims & counters
@@ -654,7 +1456,13 @@ def validate_record(
             if not isinstance(claim, dict):
                 errors.append(f"{cp}: must be an object")
                 continue
-            _check_keys(claim, CLAIM_ALLOWED, cp, errors)
+            _check_keys(
+                claim,
+                claim_allowed,
+                cp,
+                errors,
+                removed_fields=CLAIM_REMOVED_0_2 if is_v02 else None,
+            )
 
             cid = claim.get("id")
             if not (isinstance(cid, str) and ID_RE.fullmatch(cid)):
@@ -664,8 +1472,16 @@ def validate_record(
             else:
                 claims_by_id[cid] = claim
 
-            if not _is_non_empty_str(claim.get("statement")):
+            stmt = claim.get("statement")
+            if not _is_non_empty_str(stmt):
                 errors.append(f"{cp}.statement: required non-empty string")
+            elif is_v02:
+                atomic_reasons = _check_atomic_claim_statement(stmt)
+                if atomic_reasons:
+                    warnings.append(
+                        f"{cp}.statement: bundles multiple facts ({', '.join(atomic_reasons)}); keep one atomic fact per claim"
+                    )
+
             if not _str_in(claim.get("kind"), CLAIM_KINDS):
                 errors.append(
                     f"{cp}.kind: must be one of {sorted(CLAIM_KINDS)}"
@@ -674,10 +1490,11 @@ def validate_record(
                 errors.append(
                     f"{cp}.evidence_kind: must be one of {sorted(EVIDENCE_KINDS)}"
                 )
-            if not _str_in(claim.get("confidence"), CONFIDENCE_VALUES):
-                errors.append(
-                    f"{cp}.confidence: must be one of {sorted(CONFIDENCE_VALUES)}"
-                )
+            if not is_v02:
+                if not _str_in(claim.get("confidence"), CONFIDENCE_VALUES):
+                    errors.append(
+                        f"{cp}.confidence: must be one of {sorted(CONFIDENCE_VALUES)}"
+                    )
 
             supports = claim.get("supports")
             if not isinstance(supports, list) or len(supports) == 0:
@@ -688,61 +1505,86 @@ def validate_record(
                     if sid is not None:
                         referenced_source_ids.add(sid)
 
+            # counter[]: required non-empty in 0.1; optional (omitted/null/[]) in 0.2
+            # with mandatory non-empty `check` on every present counter entry.
+            has_counter_key = "counter" in claim and claim["counter"] is not None
             counters = claim.get("counter")
-            if not isinstance(counters, list) or len(counters) == 0:
-                errors.append(
-                    f"{cp}.counter: every claim requires at least one counter/objection"
-                )
+            if not is_v02:
+                if not isinstance(counters, list) or len(counters) == 0:
+                    errors.append(
+                        f"{cp}.counter: every claim requires at least one counter/objection"
+                    )
+                    counters_to_check: list[Any] = []
+                else:
+                    counters_to_check = counters
             else:
-                for k_idx, ctr in enumerate(counters):
-                    kp = f"{cp}.counter[{k_idx}]"
-                    if not isinstance(ctr, dict):
-                        errors.append(f"{kp}: must be an object")
-                        continue
-                    _check_keys(ctr, COUNTER_ALLOWED, kp, errors)
-                    kid = ctr.get("id")
-                    if not (isinstance(kid, str) and ID_RE.fullmatch(kid)):
-                        errors.append(f"{kp}.id: invalid counter id {kid!r}")
-                    elif kid in counter_details:
-                        errors.append(f"{kp}.id: duplicate counter id {kid!r}")
+                if not has_counter_key:
+                    counters_to_check = []
+                elif not isinstance(counters, list):
+                    errors.append(f"{cp}.counter: must be an array when set")
+                    counters_to_check = []
+                else:
+                    counters_to_check = counters
+
+            for k_idx, ctr in enumerate(counters_to_check):
+                kp = f"{cp}.counter[{k_idx}]"
+                if not isinstance(ctr, dict):
+                    errors.append(f"{kp}: must be an object")
+                    continue
+                _check_keys(ctr, counter_allowed, kp, errors)
+                kid = ctr.get("id")
+                if not (isinstance(kid, str) and ID_RE.fullmatch(kid)):
+                    errors.append(f"{kp}.id: invalid counter id {kid!r}")
+                elif kid in counter_details:
+                    errors.append(f"{kp}.id: duplicate counter id {kid!r}")
+                else:
+                    status_val = ctr.get("status", "open")
+                    if not _str_in(status_val, COUNTER_STATUSES):
+                        errors.append(
+                            f"{kp}.status: must be one of {sorted(COUNTER_STATUSES)}"
+                        )
+                        status_val = "open"
+                    counter_details[kid] = {
+                        "status": status_val,
+                        "summary": ctr.get("summary"),
+                        "author": ctr.get("author"),
+                        "claim_id": cid,
+                        "check": ctr.get("check"),
+                    }
+                if not _is_non_empty_str(ctr.get("summary")):
+                    errors.append(f"{kp}.summary: required non-empty string")
+                if is_v02 and not _is_non_empty_str(ctr.get("check")):
+                    errors.append(
+                        f"{kp}.check: required non-empty string naming the concrete check that settles this objection"
+                    )
+                if "author" in ctr and ctr["author"] is not None:
+                    if not _is_non_empty_str(ctr["author"]):
+                        errors.append(f"{kp}.author: must be non-empty string")
                     else:
-                        status_val = ctr.get("status", "open")
-                        if not _str_in(status_val, COUNTER_STATUSES):
-                            errors.append(
-                                f"{kp}.status: must be one of {sorted(COUNTER_STATUSES)}"
-                            )
-                            status_val = "open"
-                        counter_details[kid] = {
-                            "status": status_val,
-                            "summary": ctr.get("summary"),
-                            "author": ctr.get("author"),
-                            "claim_id": cid,
-                        }
-                    if not _is_non_empty_str(ctr.get("summary")):
-                        errors.append(f"{kp}.summary: required non-empty string")
-                    if "author" in ctr and ctr["author"] is not None:
-                        if not _is_non_empty_str(ctr["author"]):
-                            errors.append(f"{kp}.author: must be non-empty string")
-                        else:
-                            reviewers.add(ctr["author"].strip())
-                    if "model_family" in ctr and ctr["model_family"] is not None:
-                        if not _is_non_empty_str(ctr["model_family"]):
-                            errors.append(
-                                f"{kp}.model_family: must be non-empty string"
-                            )
-                        elif ctr["model_family"].strip().lower() != "unknown":
-                            model_families.add(ctr["model_family"].strip().lower())
-                    if "source_ref" in ctr and ctr["source_ref"] is not None:
-                        verify_pointer(ctr["source_ref"], f"{kp}.source_ref")
+                        reviewers.add(ctr["author"].strip())
+                if "model_family" in ctr and ctr["model_family"] is not None:
+                    if not _is_non_empty_str(ctr["model_family"]):
+                        errors.append(
+                            f"{kp}.model_family: must be non-empty string"
+                        )
+                    elif ctr["model_family"].strip().lower() != "unknown":
+                        model_families.add(ctr["model_family"].strip().lower())
+                if "source_ref" in ctr and ctr["source_ref"] is not None:
+                    verify_pointer(ctr["source_ref"], f"{kp}.source_ref")
 
             limits = claim.get("limits")
             if not isinstance(limits, list):
                 errors.append(f"{cp}.limits: required array of qualification strings")
             else:
                 if len(limits) == 0:
-                    warnings.append(
-                        f"{cp}.limits: empty qualification list; attach scope caveats if any apply"
-                    )
+                    if is_v02:
+                        errors.append(
+                            f"{cp}.limits: pollard/0.2 requires at least one non-empty qualification/limit"
+                        )
+                    else:
+                        warnings.append(
+                            f"{cp}.limits: empty qualification list; attach scope caveats if any apply"
+                        )
                 for l_idx, lim in enumerate(limits):
                     if not _is_non_empty_str(lim):
                         errors.append(
@@ -793,6 +1635,38 @@ def validate_record(
                     elif pos["model_family"].strip().lower() != "unknown":
                         model_families.add(pos["model_family"].strip().lower())
                 positions_count += 1
+
+    # 4b. Optional next_checks[] (pollard/0.2) for explicit cheap unchecked host facts
+    next_check_ids: set[str] = set()
+    if is_v02 and "next_checks" in record and record["next_checks"] is not None:
+        next_checks = record["next_checks"]
+        if not isinstance(next_checks, list):
+            errors.append("root.next_checks: must be an array")
+        else:
+            for idx, nc in enumerate(next_checks):
+                ncp = f"next_checks[{idx}]"
+                if not isinstance(nc, dict):
+                    errors.append(f"{ncp}: must be an object")
+                    continue
+                _check_keys(nc, NEXT_CHECK_ALLOWED, ncp, errors)
+                ncid = nc.get("id")
+                if not (isinstance(ncid, str) and ID_RE.fullmatch(ncid)):
+                    errors.append(f"{ncp}.id: invalid next_check id {ncid!r}")
+                elif ncid in next_check_ids:
+                    errors.append(f"{ncp}.id: duplicate next_check id {ncid!r}")
+                else:
+                    next_check_ids.add(ncid)
+                if not _is_non_empty_str(nc.get("description")):
+                    errors.append(f"{ncp}.description: required non-empty string")
+                nc_owner = nc.get("owner")
+                if not _is_non_empty_str(nc_owner):
+                    errors.append(f"{ncp}.owner: required non-empty role string")
+                elif "@" in nc_owner:
+                    errors.append(
+                        f"{ncp}.owner: must name a role, not a personal email or @handle ({nc_owner!r})"
+                    )
+                if not _is_non_empty_str(nc.get("cost")):
+                    errors.append(f"{ncp}.cost: required non-empty string")
 
     # 5. Recommendation, decision, experiment
     rec = record.get("recommendation")
@@ -934,6 +1808,13 @@ def validate_record(
                     f"previous: invalid baseline record ({len(prev_check['errors'])} errors)"
                 )
             if (
+                previous.get("schema_version") == SCHEMA_VERSION_0_2
+                and raw_version == SCHEMA_VERSION_0_1
+            ):
+                errors.append(
+                    "previous: cannot downgrade schema_version from 'pollard/0.2' to 'pollard/0.1'"
+                )
+            if (
                 isinstance(record.get("id"), str)
                 and isinstance(previous.get("id"), str)
                 and record["id"] != previous["id"]
@@ -966,11 +1847,24 @@ def validate_record(
                         f"continuity: prior status_changes entry for {tup[0]!r} ({tup[1]}->{tup[2]} at {tup[4]}) was erased or modified"
                     )
 
-            # Retained claims must keep immutable statements under the same ID (N-6).
+            # Retained claims must keep immutable statements under the same ID (N-6);
+            # disappearing claims (even without counters) emit a deterministic warning.
             for cid, prev_stmt in sorted(prev_claims.items()):
-                if cid in claims_by_id and claims_by_id[cid].get("statement") != prev_stmt:
+                if cid not in claims_by_id:
+                    warnings.append(
+                        f"continuity: claim {cid!r} from previous revision disappeared in current revision"
+                    )
+                elif claims_by_id[cid].get("statement") != prev_stmt:
                     errors.append(
                         f"continuity: claim {cid!r} statement mutated under the same id"
+                    )
+
+            # Disappearing next_checks[] IDs emit a deterministic warning.
+            prev_next_checks = _extract_next_check_ids(previous)
+            for ncid in sorted(prev_next_checks):
+                if ncid not in next_check_ids:
+                    warnings.append(
+                        f"continuity: next_check {ncid!r} from previous revision disappeared in current revision"
                     )
 
             known_ids = (
@@ -1034,6 +1928,13 @@ def validate_record(
                     if curr_info.get("author") != prev_info.get("author"):
                         errors.append(
                             f"continuity: objection {oid!r} author mutated under the same id (supersede with a new id instead)"
+                        )
+                    if (
+                        prev_info.get("check") is not None
+                        and curr_info.get("check") != prev_info.get("check")
+                    ):
+                        errors.append(
+                            f"continuity: objection {oid!r} check mutated under the same id (supersede with a new id instead)"
                         )
                     if curr_status != prev_status:
                         if not window_entries:
@@ -1105,7 +2006,7 @@ def validate_record(
     # 8. Corroboration accounting (distinct reviewers vs distinct evidence origins; no numeric score)
     evidence_origins = _unify_evidence_origins(sources_by_id, referenced_source_ids)
 
-    accounting = {
+    accounting: dict[str, Any] = {
         "claim_count": len(claims_by_id),
         "source_count": len(sources_by_id),
         "referenced_source_count": len(referenced_source_ids),
@@ -1118,10 +2019,14 @@ def validate_record(
         "distinct_evidence_origins": len(evidence_origins),
         "evidence_origins": evidence_origins,
     }
+    if is_v02:
+        accounting["next_check_count"] = len(next_check_ids)
+        accounting["brief_verified"] = brief_verified
+        accounting["git_verified_source_count"] = git_verified_count
 
     return {
         "ok": len(errors) == 0,
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": report_schema_version,
         "sources_verified": sources_verified,
         "errors": errors,
         "warnings": warnings,
@@ -1135,7 +2040,7 @@ def _emit_error(msg: str, *, as_json: bool) -> int:
             json.dumps(
                 {
                     "ok": False,
-                    "schema_version": SCHEMA_VERSION,
+                    "schema_version": SCHEMA_VERSION_0_1,
                     "sources_verified": False,
                     "errors": [msg],
                     "warnings": [],
@@ -1149,22 +2054,68 @@ def _emit_error(msg: str, *, as_json: bool) -> int:
     return 2
 
 
+def _parse_git_repos_args(raw_items: list[str] | None) -> tuple[dict[str, Path] | None, str | None]:
+    if not raw_items:
+        return None, None
+    mapping: dict[str, Path] = {}
+    for item in raw_items:
+        if "=" not in item:
+            return None, f"--git-repos entry must be NAME=PATH: {item!r}"
+        name, raw_path = item.split("=", 1)
+        name_errs: list[str] = []
+        if _validate_git_repo_name(name, "--git-repos", name_errs) is None:
+            return None, name_errs[0]
+        if not _is_non_empty_str(raw_path) or _has_forbidden_path_chars(raw_path):
+            return None, f"--git-repos path invalid for {name!r}: {raw_path!r}"
+        repo_path = Path(raw_path)
+        try:
+            is_dir = repo_path.is_dir()
+            resolved = repo_path.resolve(strict=True) if is_dir else None
+        except (OSError, ValueError) as exc:
+            return None, f"--git-repos path invalid for {name!r}: {exc}"
+        if not is_dir or resolved is None:
+            return None, f"--git-repos path for {name!r} is not an existing directory: {raw_path}"
+        if name in mapping and mapping[name].resolve(strict=True) != resolved:
+            return None, f"--git-repos duplicate repo name {name!r} with conflicting paths"
+        mapping[name] = repo_path
+    return mapping, None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Offline deterministic read-only validator for pollard/0.1 records."
+        description="Offline deterministic read-only validator for pollard/0.1 and pollard/0.2 records."
     )
-    parser.add_argument("record", type=Path, help="Path to pollard/0.1 JSON record")
+    parser.add_argument("record", type=Path, help="Path to pollard JSON record")
     parser.add_argument(
         "--sources-root",
         type=Path,
         default=None,
-        help="Optional root directory containing pinned source snapshots",
+        help="Optional root directory containing pinned source snapshots (overrides record.sources_root)",
+    )
+    parser.add_argument(
+        "--brief-root",
+        type=Path,
+        default=None,
+        help="Optional root directory containing the Markdown brief referenced by brief_ref (pollard/0.2)",
+    )
+    parser.add_argument(
+        "--git-repos",
+        action="append",
+        default=None,
+        metavar="NAME=PATH",
+        help="Repeatable NAME=PATH mapping for local git repository checkouts (pollard/0.2)",
+    )
+    parser.add_argument(
+        "--git-root",
+        type=Path,
+        default=None,
+        help="Optional root directory containing local git repository checkouts named by git_repo (pollard/0.2)",
     )
     parser.add_argument(
         "--previous",
         type=Path,
         default=None,
-        help="Optional previous pollard/0.1 JSON revision for objection-continuity checks",
+        help="Optional previous pollard JSON revision for objection-continuity checks",
     )
     parser.add_argument(
         "--json",
@@ -1185,19 +2136,34 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, UnicodeError, StrictJSONError, ValueError, RuntimeError) as exc:
             return _emit_error(f"previous: {exc}", as_json=args.json)
 
-    if args.sources_root is not None:
-        try:
-            is_dir = args.sources_root.is_dir()
-        except (OSError, ValueError) as exc:
-            return _emit_error(f"--sources-root invalid: {exc}", as_json=args.json)
-        if not is_dir:
-            return _emit_error(
-                f"--sources-root is not an existing directory: {args.sources_root}",
-                as_json=args.json,
-            )
+    for flag_name, flag_val in (
+        ("--sources-root", args.sources_root),
+        ("--brief-root", args.brief_root),
+        ("--git-root", args.git_root),
+    ):
+        if flag_val is not None:
+            try:
+                is_dir = flag_val.is_dir()
+            except (OSError, ValueError) as exc:
+                return _emit_error(f"{flag_name} invalid: {exc}", as_json=args.json)
+            if not is_dir:
+                return _emit_error(
+                    f"{flag_name} is not an existing directory: {flag_val}",
+                    as_json=args.json,
+                )
+
+    git_repos, git_repos_err = _parse_git_repos_args(args.git_repos)
+    if git_repos_err is not None:
+        return _emit_error(git_repos_err, as_json=args.json)
 
     report = validate_record(
-        record, sources_root=args.sources_root, previous=previous
+        record,
+        sources_root=args.sources_root,
+        record_dir=args.record.parent,
+        brief_root=args.brief_root,
+        git_repos=git_repos,
+        git_root=args.git_root,
+        previous=previous,
     )
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))
@@ -1206,7 +2172,7 @@ def main(argv: list[str] | None = None) -> int:
         acc = report["accounting"]
         ver_note = "" if report["sources_verified"] else ", sources_verified=false"
         print(
-            f"pollard/0.1 validation: {status} "
+            f"{report['schema_version']} validation: {status} "
             f"(claims={acc.get('claim_count', 0)}, "
             f"distinct_reviewers={acc.get('distinct_reviewers', 0)}, "
             f"distinct_evidence_origins={acc.get('distinct_evidence_origins', 0)}{ver_note})"
