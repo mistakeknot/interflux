@@ -45,11 +45,67 @@ def test_no_stale_clavain_refs_in_commands(project_root: Path):
 
 
 def test_agent_roster_uses_interflux_namespace(project_root: Path):
-    """Agent roster uses interflux:review:fd-* namespace."""
+    """Agent roster uses flat interflux:<name> subagent types (no subdir segments)."""
     roster = (project_root / "skills" / "flux-engine" / "references" / "agent-roster.md").read_text()
-    assert "interflux:review:fd-architecture" in roster
-    assert "interflux:review:fd-safety" in roster
+    assert "interflux:fd-architecture" in roster
+    assert "interflux:fd-safety" in roster
+    assert "interflux:review:" not in roster
+    assert "interflux:research:" not in roster
     assert "Plugin Agents (interflux)" in roster
+
+
+_FORBIDDEN_SUBDIR_PREFIXES = (
+    "interflux:review:",
+    "interflux:research:",
+    "interflux:modules:",
+)
+
+
+def _scan_forbidden_subdir_segments(root: Path) -> list[tuple[Path, int, str]]:
+    """Scan files for subdirectory-qualified interflux:<dir>:<name> agent types.
+
+    Claude Code registers plugin agents strictly as `<plugin>:<frontmatter name>`
+    without subdirectory segments (`review/`, `research/`, `modules/`).
+    """
+    findings: list[tuple[Path, int, str]] = []
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        for lineno, line in enumerate(text.splitlines(), 1):
+            for prefix in _FORBIDDEN_SUBDIR_PREFIXES:
+                if prefix in line:
+                    findings.append((path.relative_to(root), lineno, prefix))
+    return findings
+
+
+@pytest.mark.parametrize("subdir", ["skills", "commands", "agents"])
+def test_no_subdir_segments_in_interflux_agent_types(project_root: Path, subdir: str):
+    """No interflux:{review,research,modules}:* subagent types in skills/, commands/, or agents/."""
+    findings = _scan_forbidden_subdir_segments(project_root / subdir)
+    assert findings == [], (
+        f"Subdirectory-qualified interflux agent names found in {subdir}/ "
+        f"(Claude Code registers agents as interflux:<frontmatter name>): {findings}"
+    )
+
+
+def test_flux_engine_uses_flat_interflux_agent_types(project_root: Path):
+    """Flux-engine prompt template and launch guide use flat interflux:<name> types."""
+    prompt_tpl = (
+        project_root / "skills" / "flux-engine" / "references" / "prompt-template.md"
+    ).read_text(encoding="utf-8")
+    launch = (
+        project_root / "skills" / "flux-engine" / "phases" / "launch.md"
+    ).read_text(encoding="utf-8")
+    assert "Task(interflux:best-practices-researcher)" in prompt_tpl
+    assert "Task(interflux:framework-docs-researcher)" in prompt_tpl
+    assert "Task(interflux:learnings-researcher)" in prompt_tpl
+    assert "Task(interflux:git-history-analyzer)" in prompt_tpl
+    assert "Task(interflux:repo-research-analyst)" in prompt_tpl
+    assert "interflux:fd-architecture" in launch
 
 
 def test_launch_uses_interknow_mcp(project_root: Path):

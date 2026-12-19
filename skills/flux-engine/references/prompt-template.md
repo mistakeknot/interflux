@@ -160,11 +160,11 @@ Be concrete. Reference specific sections by name. Don't give generic advice.
 
 If you encounter a pattern, library, or practice during review where external context would strengthen your finding, you can spawn a research agent for a quick lookup:
 
-- `Task(interflux:research:best-practices-researcher)` — industry best practices, community conventions
-- `Task(interflux:research:framework-docs-researcher)` — official library/framework documentation
-- `Task(interflux:research:learnings-researcher)` — past solutions from this project's docs/solutions/
-- `Task(interflux:research:git-history-analyzer)` — why code evolved to its current state
-- `Task(interflux:research:repo-research-analyst)` — repository conventions and patterns
+- `Task(interflux:best-practices-researcher)` — industry best practices, community conventions
+- `Task(interflux:framework-docs-researcher)` — official library/framework documentation
+- `Task(interflux:learnings-researcher)` — past solutions from this project's docs/solutions/
+- `Task(interflux:git-history-analyzer)` — why code evolved to its current state
+- `Task(interflux:repo-research-analyst)` — repository conventions and patterns
 
 **Rules:**
 - Only escalate when external context would change your finding's severity or recommendation

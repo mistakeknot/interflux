@@ -356,7 +356,7 @@ safe_research=$(printf '%s' "$research_result" \
 - Set `run_in_background: true`
 
 **Plugin Agents (interflux)**:
-- Use the native `subagent_type` from the roster (e.g., `interflux:review:fd-architecture`)
+- Use the native `subagent_type` from the roster (e.g., `interflux:fd-architecture`)
 - Set `run_in_background: true`
 
 **Cross-AI (Oracle)**:
