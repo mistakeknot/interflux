@@ -9,6 +9,7 @@ import threading
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -683,3 +684,221 @@ def test_materialize_refuses_a_body_path_outside_the_registry(tmp_path, lens_reg
     with pytest.raises(ValueError, match="escapes data root"):
         lens_registry.materialize(match, tmp_path / "agents", {"name": "fd-queue-fairness"})
 
+
+def _write_canonical_with_stale_roster_fields(root: Path) -> None:
+    spec_path = root / "data" / "generated" / "specs" / "gen:fd-canonical@aaaaaaaa.json"
+    registry_spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    registry_spec["anti_overlap"] = [
+        "fd-legacy-auth covers authentication boundaries",
+        "fd-legacy-billing covers payment retries",
+    ]
+    registry_spec["task_context"] = "Legacy checkout audit from prior repo"
+    spec_path.write_text(json.dumps(registry_spec), encoding="utf-8")
+
+
+def test_materialize_exact_name_lexical_reuse_overrides_stale_anti_overlap_cross_roster(
+    tmp_path, monkeypatch, lens_registry
+):
+    root = tmp_path / "registry"
+    _write_registry(root)
+    _write_canonical_with_stale_roster_fields(root)
+    monkeypatch.setenv("LINSENKASTEN_ROOT", str(root))
+
+    matched = {
+        **_matched_record(root, "gen:fd-canonical@aaaaaaaa"),
+        "outcome": "match",
+        "score": 1.0,
+        "method": "lexical",
+        "embed_tier": "lexical",
+    }
+    monkeypatch.setattr(
+        lens_registry,
+        "_resolver_module",
+        lambda: SimpleNamespace(resolve=lambda *_a, **_k: matched),
+    )
+
+    current_spec = {
+        "name": "fd-canonical",
+        "focus": "Identity migration boundary cutover.",
+        "anti_overlap": ["fd-new-session-guard covers session revocation"],
+        "task_context": "Current ledger identity cutover review",
+        "source_spec_file": "roster-b-lexical.json",
+    }
+    resolved = lens_registry.resolve(current_spec)
+    assert resolved is not None
+    assert resolved["score"] == 1.0
+    assert resolved["method"] == "lexical"
+
+    target = lens_registry.materialize(resolved, tmp_path / "agents", current_spec)
+    text = target.read_text(encoding="utf-8")
+    frontmatter = _frontmatter(text)
+
+    assert target.name == "fd-canonical.md"
+    assert "## What NOT to Flag" in text
+    assert "- fd-new-session-guard covers session revocation" in text
+    assert "fd-legacy-auth" not in text
+    assert "fd-legacy-billing" not in text
+    assert "Current ledger identity cutover review" in text
+    assert "Legacy checkout audit from prior repo" not in text
+    assert "Registry persona with clean source material." in text
+    assert "A cutover strands active identities" in text
+    assert frontmatter["name"] == "fd-canonical"
+    assert frontmatter["tier"] == "registry"
+    assert frontmatter["registry_id"] == "gen:fd-canonical@aaaaaaaa"
+    assert frontmatter["cohort_siblings"] == ["fd-canonical", "fd-neighbor"]
+    assert frontmatter["source_spec"] == "roster-b-lexical.json"
+
+
+def test_materialize_semantic_reuse_overrides_stale_anti_overlap_cross_roster(
+    tmp_path, monkeypatch, lens_registry
+):
+    root = tmp_path / "registry"
+    _write_registry(root)
+    _write_canonical_with_stale_roster_fields(root)
+    monkeypatch.setenv("LINSENKASTEN_ROOT", str(root))
+
+    matched = {
+        **_matched_record(root, "gen:fd-canonical@aaaaaaaa"),
+        "outcome": "match",
+        "score": 0.89,
+        "method": "embedding",
+        "embed_tier": "local",
+    }
+    monkeypatch.setattr(
+        lens_registry,
+        "_resolver_module",
+        lambda: SimpleNamespace(resolve=lambda *_a, **_k: matched),
+    )
+
+    current_spec = {
+        "name": "fd-identity-cutover",
+        "focus": "Identity cutover rollback safety.",
+        "anti_overlap": ["fd-roster-b-storage covers schema migrations"],
+        "task_context": "Verify zero-downtime identity cutover",
+        "source_spec_file": "roster-b-semantic.json",
+    }
+    resolved = lens_registry.resolve(current_spec)
+    assert resolved is not None
+    assert 0.86 <= resolved["score"] <= 0.92
+    assert resolved["method"] == "embedding"
+
+    target = lens_registry.materialize(resolved, tmp_path / "agents", current_spec)
+    text = target.read_text(encoding="utf-8")
+    frontmatter = _frontmatter(text)
+
+    assert target.name == "fd-identity-cutover.md"
+    assert "# fd-identity-cutover — Task-Specific Reviewer" in text
+    assert "## What NOT to Flag" in text
+    assert "- fd-roster-b-storage covers schema migrations" in text
+    assert "fd-legacy-auth" not in text
+    assert "fd-legacy-billing" not in text
+    assert "Verify zero-downtime identity cutover" in text
+    assert "Legacy checkout audit from prior repo" not in text
+    assert "Registry persona with clean source material." in text
+    assert "A cutover strands active identities" in text
+    assert frontmatter["name"] == "fd-identity-cutover"
+    assert frontmatter["tier"] == "registry"
+    assert frontmatter["registry_id"] == "gen:fd-canonical@aaaaaaaa"
+    assert frontmatter["cohort_siblings"] == ["fd-canonical", "fd-neighbor"]
+    assert frontmatter["source_spec"] == "roster-b-semantic.json"
+
+
+@pytest.mark.parametrize("empty_anti_overlap", ["", [], None])
+def test_materialize_explicit_empty_anti_overlap_does_not_inherit_stale_registry_entries(
+    tmp_path, lens_registry, empty_anti_overlap
+):
+    root = tmp_path / "registry"
+    _write_registry(root)
+    _write_canonical_with_stale_roster_fields(root)
+    match = _matched_record(root, "gen:fd-canonical@aaaaaaaa")
+
+    target = lens_registry.materialize(
+        match,
+        tmp_path / "agents",
+        {
+            "name": "fd-solo-reviewer",
+            "anti_overlap": empty_anti_overlap,
+            "task_context": "",
+        },
+    )
+    text = target.read_text(encoding="utf-8")
+
+    assert "## What NOT to Flag" not in text
+    assert "fd-legacy-auth" not in text
+    assert "fd-legacy-billing" not in text
+    assert "## Task Context" not in text
+    assert "Legacy checkout audit from prior repo" not in text
+
+
+def test_materialize_omitted_anti_overlap_falls_back_cleanly_to_registry_spec(
+    tmp_path, lens_registry
+):
+    root = tmp_path / "registry"
+    _write_registry(root)
+    spec_path = root / "data" / "generated" / "specs" / "gen:fd-canonical@aaaaaaaa.json"
+    registry_spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    registry_spec["anti_overlap"] = ["Generic style nitpicks outside migration scope"]
+    registry_spec["task_context"] = "Default migration scope"
+    spec_path.write_text(json.dumps(registry_spec), encoding="utf-8")
+    match = _matched_record(root, "gen:fd-canonical@aaaaaaaa")
+
+    target = lens_registry.materialize(
+        match,
+        tmp_path / "agents",
+        {"name": "fd-current-request"},
+    )
+    text = target.read_text(encoding="utf-8")
+
+    assert "## What NOT to Flag" in text
+    assert "- Generic style nitpicks outside migration scope" in text
+    assert "Default migration scope" in text
+
+
+def test_materialize_body_only_copy_reconciles_anti_overlap_when_provided(
+    tmp_path, lens_registry
+):
+    root = tmp_path / "registry"
+    _write_registry(root)
+    body_path = root / "data" / "generated" / "lenses" / "gen:fd-body-only@bbbbbbbb.md"
+    body_path.write_text(
+        "---\n"
+        "name: fd-body-only\n"
+        "description: Queue specialist\n"
+        "tier: generated\n"
+        "---\n"
+        "# Body-only lens\n\n"
+        "## What NOT to Flag\n\n"
+        "- fd-old-sibling covers auth\n"
+        "- Only flag the above if they are deeply entangled with your specialist focus "
+        "and another agent would miss the nuance\n\n"
+        "## Success Criteria\n\n"
+        "- Keep findings grounded.\n",
+        encoding="utf-8",
+    )
+    match = _matched_record(root, "gen:fd-body-only@bbbbbbbb")
+
+    overridden = lens_registry.materialize(
+        match,
+        tmp_path / "agents-override",
+        {"name": "fd-queue-fairness", "anti_overlap": ["fd-new-peer covers queues"]},
+    ).read_text(encoding="utf-8")
+    assert "- fd-new-peer covers queues" in overridden
+    assert "fd-old-sibling" not in overridden
+    assert "## Success Criteria" in overridden
+
+    cleared = lens_registry.materialize(
+        match,
+        tmp_path / "agents-cleared",
+        {"name": "fd-queue-fairness", "anti_overlap": ""},
+    ).read_text(encoding="utf-8")
+    assert "## What NOT to Flag" not in cleared
+    assert "fd-old-sibling" not in cleared
+    assert "## Success Criteria" in cleared
+
+    fallback = lens_registry.materialize(
+        match,
+        tmp_path / "agents-fallback",
+        {"name": "fd-queue-fairness"},
+    ).read_text(encoding="utf-8")
+    assert "- fd-old-sibling covers auth" in fallback
+    assert "## Success Criteria" in fallback

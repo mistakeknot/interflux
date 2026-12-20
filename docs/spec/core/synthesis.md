@@ -13,7 +13,7 @@ The synthesis phase validates agent outputs, deduplicates findings across agents
 Before processing any agent output, validate each file:
 
 1. Check file starts with `### Findings Index` (first non-empty line after metadata)
-2. Verify index entries match pattern: `- SEVERITY | ID | "Section" | Title`
+2. Verify index entries match pattern: `- SEVERITY | ID | "Section" | Title`, where `SEVERITY` is one of `P0`, `P1`, `P2`, `P3`, or `IMP`
 3. Check for `Verdict:` line after index entries
 4. Classify output state:
 
@@ -23,6 +23,18 @@ Before processing any agent output, validate each file:
 | **Error** | Contains "Verdict: error" | Exclude from convergence calculation |
 | **Malformed** | File exists but index unrecognizable | Use prose fallback (extract from Summary/Issues) |
 | **Missing** | File doesn't exist or empty | Treat as "no findings" |
+
+**Accepted Findings Index severities:**
+
+| Severity | Routing in `findings.json` | Impact on Verdict | Notes |
+|----------|----------------------------|-------------------|-------|
+| `P0` | `findings[]` | Triggers `risky` | Critical / blocking issue |
+| `P1` | `findings[]` | Triggers `needs-changes` (when no `P0`) | Important issue to fix before merge |
+| `P2` | `findings[]` | Does not affect verdict | Moderate quality or maintenance issue |
+| `P3` | `findings[]` | Does not affect verdict | Minor polish or suggestion |
+| `IMP` | `improvements[]` | Does not affect verdict | Non-blocking improvement suggestions (e.g., `- IMP \| IMP-1 \| "Section" \| Title`) and unverified items. In particular, `fd-safety` emits `needs-validation` items as `IMP NV-n` lines (`- IMP \| NV-<n> \| "Section" \| Needs validation: <title> (confirm by: <fact or test>)`) so they survive index-only reading without carrying a `P`-severity or moving the verdict. |
+
+**Structural grounding scope (`scripts/verify-synthesis-grounding.sh`):** Post-synthesis grounding matches `P`-prefixed severities (`P0`–`P3`) only via its mawk-compatible anchored bullet regex `/^-[ \t]*[Pp][0-9]+[ \t]*\|/` (documented in the script header as `^-\s*([Pp][0-9]+)\s*\|`) and verifies only `findings.json`'s `.findings[]` entries. `IMP` index lines (including `fd-safety`'s `IMP | NV-<n>` lines) are routed to `.improvements[]` and are outside `verify-synthesis-grounding.sh`'s grounding corpus.
 
 Report validation results: "5/6 agents returned valid Findings Index, 1 failed"
 
@@ -253,7 +265,7 @@ Compute a deterministic verdict from the highest severity finding:
 |-----------|---------|----------------|
 | Any P0 finding | `risky` | Critical issues present — high risk of breakage/security flaws |
 | Any P1 finding (no P0) | `needs-changes` | Important issues present — should address before merging |
-| Only P2/P3 findings or none | `safe` | No blocking issues — improvements suggested but not required |
+| Only P2/P3/IMP entries or none | `safe` | No blocking issues — improvements and `IMP` (including `IMP NV-n` needs-validation) entries do not affect verdict |
 
 **Deterministic guarantee:** Given the same set of findings, always produce the same verdict. No heuristics, no thresholds, no judgment calls.
 
@@ -340,6 +352,8 @@ Generate a machine-readable summary for programmatic access:
 - `input_type`: `"file"` | `"diff"` | `"directory"` | `"document"`
 - `agents_completed`: Agents that returned Valid or Malformed outputs (excludes Error/Missing)
 - `agents_failed`: Agents that returned Error or Missing outputs
+- `findings`: Deduplicated `P0`–`P3` findings (grounded post-synthesis by `scripts/verify-synthesis-grounding.sh` against `P`-severity index bullets `/^-[ \t]*[Pp][0-9]+[ \t]*\|/`)
+- `improvements`: Deduplicated `IMP` index entries (non-blocking improvements and `fd-safety` `IMP NV-n` needs-validation items; excluded from verdict computation and from `verify-synthesis-grounding.sh`'s `P`-only grounding check)
 - `convergence`: Integer count of agents that reported this finding
 - `confidence`: `"high"` (3+) | `"medium"` (2) | `"low"` (1)
 - `co_located`: Boolean — does another finding share the same file:line? (Rule 2)
@@ -486,6 +500,7 @@ If an agent times out but wrote a `.partial` file:
 
 **Implementation:**
 - Synthesis algorithm: `skills/flux-drive/phases/synthesize.md` (365 lines)
+- Post-synthesis grounding check: `scripts/verify-synthesis-grounding.sh` (`P`-severity index bullets `/^-[ \t]*[Pp][0-9]+[ \t]*\|/` against `findings.json` `.findings[]`)
 - Orchestrator integration: `skills/flux-drive/phases/launch.md` (synthesis trigger)
 - Convergence adjustment: Rules defined inline in this spec (Step 4) / `skills/flux-drive/phases/slicing.md` (implementation-level content routing)
 

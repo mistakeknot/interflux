@@ -169,6 +169,119 @@ def _atomic_write(path: Path, content: str) -> None:
         raise
 
 
+def _merge_request_spec(
+    registry_spec: dict[str, Any],
+    spec: dict[str, Any],
+    name: str,
+    generator: ModuleType,
+) -> dict[str, Any]:
+    """Combine a validated registry lens with current-request identity and roster fields.
+
+    Roster-relative and task-scoped fields (``anti_overlap``, ``task_context``)
+    come from the current request whenever explicitly present — including explicit
+    empty values (``""``, ``[]``, ``None``) — so stale sibling references from the
+    registry spec's original roster never leak across rosters. Omitted keys fall
+    back to the stored registry spec.
+    """
+    merged: dict[str, Any] = {**registry_spec, "name": name}
+    if "anti_overlap" in spec:
+        merged["anti_overlap"] = generator._normalize_bullet_list(spec["anti_overlap"])
+    if "task_context" in spec:
+        raw_task_context = spec["task_context"]
+        merged["task_context"] = "" if raw_task_context is None else str(raw_task_context)
+    return merged
+
+
+def _render_anti_overlap_section(raw_value: Any, generator: ModuleType) -> str:
+    items = generator.sanitize_list(
+        generator._normalize_bullet_list(raw_value),
+        max_item_len=200,
+    )
+    if not items:
+        return ""
+    bullets = "\n".join(f"- {item}" for item in items)
+    return (
+        "## What NOT to Flag\n\n"
+        f"{bullets}\n"
+        "- Only flag the above if they are deeply entangled with your specialist focus "
+        "and another agent would miss the nuance\n\n"
+    )
+
+
+def _render_task_context_section(raw_value: Any, generator: ModuleType) -> str:
+    cleaned = generator.sanitize(
+        "" if raw_value is None else str(raw_value),
+        max_len=1000,
+    )
+    return f"## Task Context\n\n{cleaned}\n\n" if cleaned else ""
+
+
+def _replace_markdown_h2_section(
+    body: str,
+    heading: str,
+    replacement: str,
+    *,
+    before_heading: str | None = None,
+) -> str:
+    pattern = re.compile(rf"(?ms)^## {re.escape(heading)}[ \t]*\n.*?(?=^## |\Z)")
+    found = pattern.search(body)
+    if found:
+        prefix = body[: found.start()]
+        suffix = body[found.end() :]
+        if not replacement:
+            updated = prefix + suffix
+        elif suffix:
+            updated = prefix + replacement + suffix
+        else:
+            updated = prefix + replacement.rstrip("\n") + "\n"
+        return updated.rstrip("\n") + "\n" if updated.strip() else ""
+
+    if not replacement:
+        return body
+
+    if before_heading:
+        anchor = re.search(rf"(?m)^## {re.escape(before_heading)}[ \t]*$", body)
+        if anchor:
+            return body[: anchor.start()] + replacement + body[anchor.start() :]
+
+    separator = "\n\n" if body.strip() else ""
+    return body.rstrip("\n") + separator + replacement.rstrip("\n") + "\n"
+
+
+def _reconcile_body_only(
+    text: str,
+    spec: dict[str, Any],
+    generator: ModuleType,
+) -> str:
+    """Reconcile roster/task sections on a body-only copy when explicitly supplied."""
+    if "anti_overlap" not in spec and "task_context" not in spec:
+        return text
+    frontmatter, body = _split_frontmatter(text)
+    if "anti_overlap" in spec:
+        body = _replace_markdown_h2_section(
+            body,
+            "What NOT to Flag",
+            _render_anti_overlap_section(spec["anti_overlap"], generator),
+            before_heading="Success Criteria",
+        )
+    if "task_context" in spec:
+        body = _replace_markdown_h2_section(
+            body,
+            "Task Context",
+            _render_task_context_section(spec["task_context"], generator),
+            before_heading="Review Approach",
+        )
+    if not frontmatter:
+        return body
+    rendered = yaml.safe_dump(
+        frontmatter,
+        allow_unicode=True,
+        default_flow_style=False,
+        sort_keys=False,
+    ).rstrip()
+    return f"---\n{rendered}\n---\n{body}"
+
+
 def materialize(
     match: dict[str, Any],
     agents_dir: str | os.PathLike[str],
@@ -203,13 +316,17 @@ def materialize(
             details = "; ".join(validation_errors)
             raise ValueError(f"invalid registry spec {registry_spec_path}: {details}")
         generated = generator.render_agent(
-            {**registry_spec, "name": name},
+            _merge_request_spec(registry_spec, spec, name, generator),
             source_spec_file=str(current_spec_file) if current_spec_file else None,
         )
     else:
         if match.get("corrupt"):
             raise ValueError("refusing to copy a corrupt registry body without a spec")
-        generated = _body_path(root, match).read_text(encoding="utf-8")
+        generated = _reconcile_body_only(
+            _body_path(root, match).read_text(encoding="utf-8"),
+            spec,
+            generator,
+        )
 
     description_candidates = (
         [registry_spec.get("focus")] if registry_spec else [match.get("summary")]
