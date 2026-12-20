@@ -202,3 +202,44 @@ def test_aleph_trace_resolver_executes_cleanly(tmp_path: Path):
     )
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout == str(fake_root)
+
+
+def _aleph_flux_routing_violations(desc: str) -> list[str]:
+    """Validate routing anchors and conciseness for aleph-flux description."""
+    violations: list[str] = []
+    if len(desc) > 220:
+        violations.append(f"description exceeds 220 chars ({len(desc)})")
+    lower = desc.lower()
+    for anchor in (
+        "multi-agent review",
+        "parallel specialist reviewers",
+        "security, correctness, architecture",
+        "pr diffs",
+        "design docs",
+        "melange",
+    ):
+        if anchor not in lower:
+            violations.append(f"missing routing anchor {anchor!r}")
+    return violations
+
+
+def test_aleph_flux_routing_description_and_planted_inversions():
+    """aleph-flux frontmatter keeps PR-diff/specialist routing anchors within 220 chars."""
+    fm, _ = _parse_frontmatter(SKILLS_DIR / "aleph-flux" / "SKILL.md")
+    assert fm is not None
+    desc = str(fm["description"]).strip()
+    assert _aleph_flux_routing_violations(desc) == []
+
+    # Planted-inversion negative controls: dropping PR diffs / specialist anchors or exceeding 220 chars fails.
+    dropped_anchors = desc.replace(
+        "dispatch parallel specialist reviewers (security, correctness, architecture) on PR diffs, code, or design docs",
+        "review code",
+    )
+    assert dropped_anchors != desc
+    dropped_violations = _aleph_flux_routing_violations(dropped_anchors)
+    assert any("pr diffs" in v for v in dropped_violations)
+    assert any("parallel specialist reviewers" in v for v in dropped_violations)
+    assert any("design docs" in v for v in dropped_violations)
+
+    overlong = desc + " " + ("x" * 20)
+    assert any("220" in v for v in _aleph_flux_routing_violations(overlong))

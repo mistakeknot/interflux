@@ -1,6 +1,6 @@
 ---
 name: aleph-flux
-description: Unified multi-agent review and research orchestrator across drive (single-pass review/research), review (multi-track semantic-distance tiers), and melange (adaptive heat-ledger loop); supersedes flux-engine, flux-review-engine, and flux-melange-engine.
+description: Multi-agent review & research orchestrator — dispatch parallel specialist reviewers (security, correctness, architecture) on PR diffs, code, or design docs via drive, review, or melange modes; supersedes flux-engine.
 ---
 
 # Aleph Flux — Unified Multi-Agent Review & Research
