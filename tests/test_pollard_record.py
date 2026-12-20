@@ -2161,3 +2161,632 @@ def test_new_workflow_and_spec_files_public_hygiene(label: str):
             if pattern.search(line):
                 offenders.append(f"{path.relative_to(ROOT)}:{lineno}")
     assert not offenders, f"{label} matched in public files: {offenders}"
+
+
+# ---------------------------------------------------------------------------
+# 5C Alignment & Opus R2 Non-Blocking P3 Closure Tests (1-step init, N-A, N-C)
+# ---------------------------------------------------------------------------
+
+
+def test_5c_init_one_step_post_decision_receipt_and_validation(tmp_path: Path):
+    """5C: init captures a ratified post-decision receipt in 1 step, validates fail-closed, and renders brief.md."""
+    src_dir, _ = _write_source_doc(tmp_path / "ext-src", "evidence.md")
+
+    # 1. Full 1-step post-decision capture with all 6 decision flags
+    case_dir = tmp_path / "post-dec-1"
+    rc, payload, stderr = _run_cli(
+        "init",
+        "--out-dir",
+        str(case_dir),
+        "--id",
+        "POLL-5C-1",
+        "--owner",
+        "architecture-lead",
+        "--insight-ref",
+        "BEAD-501",
+        "--question",
+        "Should Pollard run primarily as a post-decision receipt tracker?",
+        "--as-of",
+        "2026-12-20T01:00:00Z",
+        "--decision-status",
+        "approved",
+        "--decision-receipt-id",
+        "DEC-5C-501",
+        "--decided-at",
+        "2026-12-20T00:45:00Z",
+        "--decision-authority",
+        "platform-council",
+        "--decided-by",
+        "architecture-lead",
+        "--decision-evidence-ref",
+        "citadel:DEC-5C-501",
+        "--sources-root",
+        str(src_dir),
+        "--source-file",
+        "evidence.md#L1-L3",
+    )
+    assert rc == 0, (payload, stderr)
+    assert payload["ok"] is True
+    assert payload["validation"]["ok"] is True
+    assert payload["validation"]["sources_verified"] is True
+    assert payload["validation"]["accounting"]["brief_verified"] is True
+    assert payload["validation"]["warnings"] == []
+
+    rec_path = case_dir / "record.json"
+    brief_text = (case_dir / "brief.md").read_text(encoding="utf-8")
+    rec_lines = rec_path.read_text(encoding="utf-8").splitlines()
+    assert 40 <= len(rec_lines) <= 90, f"expected compact record, got {len(rec_lines)} lines"
+
+    rec = json.loads(rec_path.read_text(encoding="utf-8"))
+    assert rec["decision"] == {
+        "receipt_id": "DEC-5C-501",
+        "decided_at": "2026-12-20T00:45:00Z",
+        "status": "approved",
+        "authority": "platform-council",
+    }
+    assert rec["adoption"] == "UNKNOWN"
+    assert rec["outcome"] == "UNKNOWN"
+    assert "## Ratified Decision" in brief_text
+    assert "`approved`" in brief_text
+    assert "`DEC-5C-501`" in brief_text
+    assert "`2026-12-20T00:45:00Z`" in brief_text
+    assert "`platform-council`" in brief_text
+    assert "`architecture-lead`" in brief_text
+    assert "`citadel:DEC-5C-501`" in brief_text
+    assert "`pending`" not in brief_text
+
+    # Immediately track adoption -> outcome from the 1-step post-decision record
+    r2_path = case_dir / "record.v2.json"
+    rc_ad, p_ad, _ = _run_cli(
+        "record-adoption",
+        str(rec_path),
+        "--out",
+        str(r2_path),
+        "--status",
+        "adopted",
+        "--receipt-id",
+        "PR-501",
+        "--evidence-ref",
+        "pr:501@deadbeef1234",
+        "--as-of",
+        "2026-12-20T02:00:00Z",
+        "--sources-root",
+        str(src_dir),
+        "--brief-root",
+        str(case_dir),
+        "--require-verified-sources",
+    )
+    assert rc_ad == 0, p_ad
+    assert p_ad["validation"]["warnings"] == []
+
+    r3_path = case_dir / "record.v3.json"
+    rc_out, p_out, _ = _run_cli(
+        "record-outcome",
+        str(r2_path),
+        "--out",
+        str(r3_path),
+        "--status",
+        "helped",
+        "--receipt-id",
+        "ALSP-501",
+        "--evidence-ref",
+        "alephspect:ALSP-501",
+        "--as-of",
+        "2026-12-20T03:00:00Z",
+        "--sources-root",
+        str(src_dir),
+        "--brief-root",
+        str(case_dir),
+        "--require-verified-sources",
+    )
+    assert rc_out == 0, p_out
+
+    # 2. --decided-by satisfies decision.authority when --decision-authority is omitted,
+    #    and --decided-at defaults to as_of when omitted.
+    case_by = tmp_path / "post-dec-by"
+    rc_by, p_by, _ = _run_cli(
+        "init",
+        "--out-dir",
+        str(case_by),
+        "--id",
+        "POLL-5C-2",
+        "--owner",
+        "ops-lead",
+        "--question",
+        "Does --decided-by populate decision.authority?",
+        "--as-of",
+        "2026-12-20T01:30:00Z",
+        "--decision-status",
+        "approved",
+        "--decision-receipt-id",
+        "DEC-5C-502",
+        "--decided-by",
+        "ops-lead",
+        "--sources-root",
+        str(src_dir),
+        "--source-file",
+        "evidence.md#L1-L2",
+    )
+    assert rc_by == 0, p_by
+    rec_by = json.loads((case_by / "record.json").read_text(encoding="utf-8"))
+    assert rec_by["decision"] == {
+        "receipt_id": "DEC-5C-502",
+        "decided_at": "2026-12-20T01:30:00Z",
+        "status": "approved",
+        "authority": "ops-lead",
+    }
+
+    # 3. Incomplete decision flags fail closed with zero orphaned directories
+    for label, partial_flags in (
+        ("status_only", ["--decision-status", "approved"]),
+        ("receipt_only", ["--decision-receipt-id", "DEC-ONLY"]),
+        ("decided_by_only", ["--decided-by", "ops-lead"]),
+        ("authority_only", ["--decision-authority", "ops-lead"]),
+        ("decided_at_only", ["--decided-at", "2026-12-20T00:00:00Z"]),
+        ("evidence_only", ["--decision-evidence-ref", "citadel:1"]),
+        (
+            "missing_authority",
+            ["--decision-status", "approved", "--decision-receipt-id", "DEC-NOAUTH"],
+        ),
+    ):
+        bad_dir = tmp_path / f"partial-{label}"
+        rc_p, p_p, _ = _run_cli(
+            "init",
+            "--out-dir",
+            str(bad_dir),
+            "--id",
+            "POLL-5C-BAD",
+            "--owner",
+            "ops-lead",
+            "--question",
+            "Incomplete decision?",
+            *partial_flags,
+            "--sources-root",
+            str(src_dir),
+            "--source-file",
+            "evidence.md#L1-L2",
+        )
+        assert rc_p == 1, (label, p_p)
+        assert p_p["ok"] is False
+        assert "incomplete decision receipt" in p_p["error"]
+        assert not bad_dir.exists()
+
+    # 4. decided_at > as_of fails closed with zero orphaned directories
+    future_dir = tmp_path / "future-dec"
+    rc_f, p_f, _ = _run_cli(
+        "init",
+        "--out-dir",
+        str(future_dir),
+        "--id",
+        "POLL-5C-FUT",
+        "--owner",
+        "ops-lead",
+        "--question",
+        "Future decision?",
+        "--as-of",
+        "2026-12-20T01:00:00Z",
+        "--decision-status",
+        "approved",
+        "--decision-receipt-id",
+        "DEC-FUT",
+        "--decision-authority",
+        "ops-lead",
+        "--decided-at",
+        "2026-12-20T02:00:00Z",
+        "--sources-root",
+        str(src_dir),
+        "--source-file",
+        "evidence.md#L1-L2",
+    )
+    assert rc_f == 1
+    assert p_f["ok"] is False
+    assert "cannot postdate record as_of" in p_f["error"]
+    assert not future_dir.exists()
+
+    # 5. Disallowed control/bidi chars in decision flags fail closed
+    ctrl_dir = tmp_path / "ctrl-dec"
+    rc_c, p_c, _ = _run_cli(
+        "init",
+        "--out-dir",
+        str(ctrl_dir),
+        "--id",
+        "POLL-5C-CTRL",
+        "--owner",
+        "ops-lead",
+        "--question",
+        "Control char in decision?",
+        "--decision-status",
+        "approved",
+        "--decision-receipt-id",
+        "DEC-1",
+        "--decision-authority",
+        "ops-lead",
+        "--decision-evidence-ref",
+        "citadel:1\u202e2",
+        "--sources-root",
+        str(src_dir),
+        "--source-file",
+        "evidence.md#L1",
+    )
+    assert rc_c == 1 and "disallowed Unicode" in p_c["error"]
+    assert not ctrl_dir.exists()
+
+
+def test_opus_na_decision_before_adoption_on_record_decision_and_revise(tmp_path: Path):
+    """N-A: record-decision/revise enforce decision.decided_at <= adoption.observed_at unless --allow-redecision-after-adoption."""
+    case_dir = tmp_path / "opus-na"
+    src_dir, _ = _write_source_doc(case_dir, "doc.md")
+    assert _run_cli(
+        "init",
+        "--out-dir",
+        str(case_dir),
+        "--id",
+        "POLL-NA-1",
+        "--owner",
+        "ops-lead",
+        "--question",
+        "Enforce decision before adoption?",
+        "--as-of",
+        "2026-12-20T10:00:00Z",
+        "--decision-status",
+        "approved",
+        "--decision-receipt-id",
+        "DEC-1",
+        "--decision-authority",
+        "ops-lead",
+        "--decided-at",
+        "2026-12-20T10:00:00Z",
+        "--sources-root",
+        str(src_dir),
+        "--source-file",
+        "doc.md#L1-L2",
+    )[0] == 0
+
+    r1 = case_dir / "record.json"
+    r2 = case_dir / "r2-adopted.json"
+    assert _run_cli(
+        "record-adoption",
+        str(r1),
+        "--out",
+        str(r2),
+        "--status",
+        "adopted",
+        "--receipt-id",
+        "AD-1",
+        "--evidence-ref",
+        "pr:10@abc",
+        "--as-of",
+        "2026-12-20T11:00:00Z",
+        "--observed-at",
+        "2026-12-20T11:00:00Z",
+    )[0] == 0
+
+    # 1. record-decision --supersede --decided-at <after adoption> FAILS CLOSED without override
+    r3_fail = case_dir / "r3-fail.json"
+    rc_fail, p_fail, _ = _run_cli(
+        "record-decision",
+        str(r2),
+        "--out",
+        str(r3_fail),
+        "--supersede",
+        "--receipt-id",
+        "DEC-2",
+        "--status",
+        "approved",
+        "--authority",
+        "ops-lead",
+        "--as-of",
+        "2026-12-20T12:00:00Z",
+        "--decided-at",
+        "2026-12-20T12:00:00Z",
+    )
+    assert rc_fail == 1
+    assert p_fail["ok"] is False
+    assert "--allow-redecision-after-adoption" in p_fail["error"]
+    assert not r3_fail.exists()
+
+    # Also fails when --decided-at is omitted and defaults to new_as_of (> adoption.observed_at)
+    rc_def, p_def, _ = _run_cli(
+        "record-decision",
+        str(r2),
+        "--out",
+        str(r3_fail),
+        "--supersede",
+        "--receipt-id",
+        "DEC-2B",
+        "--status",
+        "approved",
+        "--authority",
+        "ops-lead",
+        "--as-of",
+        "2026-12-20T12:00:00Z",
+    )
+    assert rc_def == 1
+    assert "--allow-redecision-after-adoption" in p_def["error"]
+    assert not r3_fail.exists()
+
+    # 2. record-decision --supersede WITH --allow-redecision-after-adoption SUCCEEDS,
+    #    and pollard_validate.py emits decision_after_adoption warning!
+    r3_ok = case_dir / "r3-redecided.json"
+    rc_ok, p_ok, _ = _run_cli(
+        "record-decision",
+        str(r2),
+        "--out",
+        str(r3_ok),
+        "--supersede",
+        "--allow-redecision-after-adoption",
+        "--receipt-id",
+        "DEC-2",
+        "--status",
+        "approved",
+        "--authority",
+        "ops-lead",
+        "--as-of",
+        "2026-12-20T12:00:00Z",
+        "--decided-at",
+        "2026-12-20T12:00:00Z",
+    )
+    assert rc_ok == 0, p_ok
+    assert p_ok["validation"]["ok"] is True
+    assert any(
+        "decision_after_adoption" in w for w in p_ok["validation"]["warnings"]
+    ), p_ok["validation"]["warnings"]
+
+    # Subsequent record-outcome on a re-decided record still succeeds and preserves the warning
+    r4_out = case_dir / "r4-outcome.json"
+    rc_out, p_out, _ = _run_cli(
+        "record-outcome",
+        str(r3_ok),
+        "--out",
+        str(r4_out),
+        "--status",
+        "helped",
+        "--receipt-id",
+        "OUT-1",
+        "--evidence-ref",
+        "alephspect:OUT-1",
+        "--as-of",
+        "2026-12-20T13:00:00Z",
+    )
+    assert rc_out == 0, p_out
+    assert any("decision_after_adoption" in w for w in p_out["validation"]["warnings"])
+
+    # 3. Adding a first decision after --allow-without-decision fails closed if decided_at > observed_at
+    hist_dir = tmp_path / "opus-na-hist"
+    hist_src, _ = _write_source_doc(hist_dir, "doc.md")
+    assert _run_cli(
+        "init",
+        "--out-dir",
+        str(hist_dir),
+        "--id",
+        "POLL-NA-HIST",
+        "--owner",
+        "ops-lead",
+        "--question",
+        "First decision after historical adoption?",
+        "--as-of",
+        "2026-12-20T10:00:00Z",
+        "--sources-root",
+        str(hist_src),
+        "--source-file",
+        "doc.md#L1-L2",
+    )[0] == 0
+    hist_ad = hist_dir / "ad.json"
+    assert _run_cli(
+        "record-adoption",
+        str(hist_dir / "record.json"),
+        "--out",
+        str(hist_ad),
+        "--allow-without-decision",
+        "--status",
+        "adopted",
+        "--receipt-id",
+        "AD-HIST",
+        "--evidence-ref",
+        "pr:hist",
+        "--as-of",
+        "2026-12-20T11:00:00Z",
+        "--observed-at",
+        "2026-12-20T11:00:00Z",
+    )[0] == 0
+
+    rc_h_fail, p_h_fail, _ = _run_cli(
+        "record-decision",
+        str(hist_ad),
+        "--out",
+        str(hist_dir / "dec-late-fail.json"),
+        "--receipt-id",
+        "DEC-LATE",
+        "--status",
+        "approved",
+        "--authority",
+        "ops-lead",
+        "--as-of",
+        "2026-12-20T12:00:00Z",
+        "--decided-at",
+        "2026-12-20T12:00:00Z",
+    )
+    assert rc_h_fail == 1
+    assert "--allow-redecision-after-adoption" in p_h_fail["error"]
+
+    # Backdated decision <= adoption.observed_at succeeds cleanly with 0 decision_after_adoption warnings
+    rc_h_pre, p_h_pre, _ = _run_cli(
+        "record-decision",
+        str(hist_ad),
+        "--out",
+        str(hist_dir / "dec-pre-ok.json"),
+        "--receipt-id",
+        "DEC-PRE",
+        "--status",
+        "approved",
+        "--authority",
+        "ops-lead",
+        "--as-of",
+        "2026-12-20T12:00:00Z",
+        "--decided-at",
+        "2026-12-20T10:30:00Z",
+    )
+    assert rc_h_pre == 0, p_h_pre
+    assert not any("decision_after_adoption" in w for w in p_h_pre["validation"]["warnings"])
+
+    # 4. revise subcommand also enforces decision.decided_at <= adoption.observed_at unless overridden
+    rc_rev_fail, p_rev_fail, _ = _run_cli(
+        "revise",
+        str(r2),
+        "--out",
+        str(case_dir / "rev-fail.json"),
+        "--supersede",
+        "--decision-receipt-id",
+        "DEC-REV",
+        "--decision-status",
+        "approved",
+        "--decision-authority",
+        "ops-lead",
+        "--as-of",
+        "2026-12-20T12:00:00Z",
+        "--decided-at",
+        "2026-12-20T12:00:00Z",
+    )
+    assert rc_rev_fail == 1
+    assert "--allow-redecision-after-adoption" in p_rev_fail["error"]
+    assert not (case_dir / "rev-fail.json").exists()
+
+    rc_rev_ok, p_rev_ok, _ = _run_cli(
+        "revise",
+        str(r2),
+        "--out",
+        str(case_dir / "rev-ok.json"),
+        "--supersede",
+        "--allow-redecision-after-adoption",
+        "--decision-receipt-id",
+        "DEC-REV",
+        "--decision-status",
+        "approved",
+        "--decision-authority",
+        "ops-lead",
+        "--as-of",
+        "2026-12-20T12:00:00Z",
+        "--decided-at",
+        "2026-12-20T12:00:00Z",
+    )
+    assert rc_rev_ok == 0, p_rev_ok
+    assert any("decision_after_adoption" in w for w in p_rev_ok["validation"]["warnings"])
+
+
+def test_opus_nc_escape_raw_html_lt_in_brief_prose(tmp_path: Path):
+    """N-C: Escape '<' as '&lt;' in brief.md prose fields so raw HTML tags/comments cannot inject or hide sections."""
+    src_dir, _ = _write_source_doc(tmp_path / "src", "doc.md")
+    case_dir = tmp_path / "html-escape"
+
+    rc, payload, _ = _run_cli(
+        "init",
+        "--out-dir",
+        str(case_dir),
+        "--id",
+        "POLL-NC-1",
+        "--owner",
+        "ops-lead",
+        "--question",
+        "<h1>Injected Heading</h1>",
+        "--recommendation",
+        "<!-- hide downstream sections",
+        "--claim",
+        "Latency stays < 10ms even with <script>alert(1)</script>.",
+        "--limit",
+        "<!-- hide limits --> and <div>raw</div>",
+        "--prediction",
+        "<img src=x onerror=alert(1)> stays inert",
+        "--falsifier",
+        "<!-- hide falsifier",
+        "--next-check",
+        "Inspect <b>bold</b> output",
+        "--sources-root",
+        str(src_dir),
+        "--source-file",
+        "doc.md#L1-L2",
+    )
+    assert rc == 0, payload
+    brief_text = (case_dir / "brief.md").read_text(encoding="utf-8")
+
+    # Every '<' in prose fields is escaped as '&lt;'
+    for expected in (
+        "&lt;h1>Injected Heading&lt;/h1>",
+        "&lt;!-- hide downstream sections",
+        "Latency stays &lt; 10ms even with &lt;script>alert(1)&lt;/script>.",
+        "&lt;!-- hide limits --> and &lt;div>raw&lt;/div>",
+        "&lt;img src=x onerror=alert(1)> stays inert",
+        "&lt;!-- hide falsifier",
+        "Inspect &lt;b>bold&lt;/b> output",
+    ):
+        assert expected in brief_text, f"missing escaped HTML {expected!r} in brief.md"
+
+    # Zero raw HTML tags or comment openers appear anywhere in brief.md
+    for forbidden in ("<h1>", "</h1>", "<!--", "<script>", "<div>", "<img ", "<b>"):
+        assert forbidden not in brief_text, f"raw HTML {forbidden!r} leaked into brief.md"
+
+    # JSON record retains unescaped source prose
+    rec = json.loads((case_dir / "record.json").read_text(encoding="utf-8"))
+    assert rec["question"] == "<h1>Injected Heading</h1>"
+    assert rec["recommendation"]["summary"] == "<!-- hide downstream sections"
+
+    # Combined Markdown heading prefix + HTML tag escapes BOTH
+    combo_dir = tmp_path / "html-md-combo"
+    rc_c, p_c, _ = _run_cli(
+        "init",
+        "--out-dir",
+        str(combo_dir),
+        "--id",
+        "POLL-NC-2",
+        "--owner",
+        "ops-lead",
+        "--question",
+        "## <h1>Combo</h1>",
+        "--sources-root",
+        str(src_dir),
+        "--source-file",
+        "doc.md#L1",
+    )
+    assert rc_c == 0, p_c
+    combo_brief = (combo_dir / "brief.md").read_text(encoding="utf-8")
+    assert r"\## &lt;h1>Combo&lt;/h1>" in combo_brief
+    assert "<h1>" not in combo_brief
+
+
+def test_5c_skill_and_command_post_decision_alignment():
+    """Verify 5C two-stage framing and 1-step post-decision capture guidance in SKILL.md and commands/pollard.md."""
+    _, s_body = _parse_frontmatter(SKILL_MD)
+    _, c_body = _parse_frontmatter(COMMAND_MD)
+
+    for token in (
+        "5C",
+        "Stage 1",
+        "Stage 2",
+        "interactive",
+        "post-decision",
+        "--decision-status",
+        "--decision-receipt-id",
+        "--decided-by",
+        "--decision-authority",
+        "--decision-evidence-ref",
+        "decision: null",
+        "pollard_outcome_collect.py",
+        "pollard-skaffen-feedback-0.1.md",
+        "--allow-redecision-after-adoption",
+        "decision_after_adoption",
+        "PARKED",
+    ):
+        assert token in s_body, f"skills/pollard-brief/SKILL.md missing 5C token {token!r}"
+
+    for token in (
+        "5C",
+        "Stage 1",
+        "Stage 2",
+        "interactive",
+        "post-decision",
+        "--decision-status",
+        "decision: null",
+        "pollard_outcome_collect.py",
+        "pollard-skaffen-feedback-0.1.md",
+        "PARKED",
+    ):
+        assert token in c_body, f"commands/pollard.md missing 5C token {token!r}"

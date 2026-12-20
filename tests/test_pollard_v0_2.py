@@ -2035,3 +2035,296 @@ def test_r4_p3_12_git_file_gitdir_boundary_under_git_root(tmp_path: Path):
     r_ext_wt = pv.validate_record(rec_ext_wt, git_repos={"ext-wt": ext_wt})
     assert r_ext_wt["ok"] is True, r_ext_wt["errors"]
     assert r_ext_wt["sources_verified"] is True
+
+
+# --- Round 5 Opus P3 Closure Tests: N-A & N-B (all 5 --git-root bypass layouts) ---
+
+
+def test_r5_opus_na_decision_after_adoption_warning(tmp_path: Path):
+    """N-A: pollard_validate.py emits a structured decision_after_adoption warning (non-breaking) when adoption < decision."""
+    _, sha = _write_file(tmp_path / "sources", "notes/doc1.md", "1\n2\n3\n4\n")
+
+    # 1. pollard/0.2 record with adoption.observed_at < decision.decided_at -> ok=True + warning
+    rec_inv = _base_v02_record(sha, with_counter=False, brief_ref=None)
+    rec_inv["as_of"] = "2026-12-20T12:00:00Z"
+    rec_inv["decision"] = {
+        "receipt_id": "DEC-2",
+        "decided_at": "2026-12-20T12:00:00Z",
+        "status": "approved",
+        "authority": "ops-lead",
+    }
+    rec_inv["adoption"] = {
+        "status": "adopted",
+        "receipt_id": "AD-1",
+        "observed_at": "2026-12-20T11:00:00Z",
+        "evidence_ref": "pr:1@abc",
+    }
+    r_inv = pv.validate_record(rec_inv, record_dir=tmp_path)
+    assert r_inv["ok"] is True, r_inv["errors"]
+    assert any("decision_after_adoption" in w for w in r_inv["warnings"]), r_inv["warnings"]
+
+    # CLI --json also exits 0 and surfaces decision_after_adoption warning
+    inv_path = tmp_path / "inv.json"
+    inv_path.write_text(json.dumps(rec_inv, indent=2), encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), str(inv_path), "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    cli_rep = json.loads(proc.stdout)
+    assert cli_rep["ok"] is True
+    assert any("decision_after_adoption" in w for w in cli_rep["warnings"])
+
+    # 2. Historical pollard/0.1 record with adoption.observed_at < decision.decided_at -> ok=True + warning (non-breaking!)
+    v01_inv = {
+        "schema_version": "pollard/0.1",
+        "id": "pollard-v01-inv",
+        "as_of": "2026-12-20T12:00:00Z",
+        "owner": "pollard-lead",
+        "visibility": "public",
+        "question": "Historical inversion remains warning-only?",
+        "sources": [
+            {
+                "id": "src-doc-1",
+                "uri": "notes/doc1.md",
+                "version": "v1",
+                "sha256": sha,
+                "assessment": "Synthetic log.",
+            }
+        ],
+        "claims": [
+            {
+                "id": "CLM-1",
+                "statement": "Historical claim.",
+                "kind": "fact",
+                "supports": ["src-doc-1@L1-L2"],
+                "evidence_kind": "reproduced_test",
+                "confidence": "medium",
+                "counter": [{"id": "OBJ-1", "summary": "Caveat."}],
+                "limits": ["Historical record."],
+            }
+        ],
+        "recommendation": {"id": "REC-1", "summary": "Keep compatible.", "claim_ids": ["CLM-1"]},
+        "decision": {
+            "receipt_id": "DEC-HIST",
+            "decided_at": "2026-12-20T12:00:00Z",
+            "status": "approved",
+            "authority": "ops-lead",
+        },
+        "experiment": {"prediction": "Passes.", "falsifier": "Fails."},
+        "adoption": {
+            "status": "adopted",
+            "receipt_id": "AD-HIST",
+            "observed_at": "2026-12-20T10:00:00Z",
+            "evidence_ref": "pr:hist",
+        },
+        "outcome": "UNKNOWN",
+    }
+    r_v01 = pv.validate_record(v01_inv, sources_root=tmp_path / "sources")
+    assert r_v01["ok"] is True, r_v01["errors"]
+    assert any("decision_after_adoption" in w for w in r_v01["warnings"]), r_v01["warnings"]
+
+    # 3. Normal order (decided_at <= observed_at) emits zero decision_after_adoption warning
+    for obs_ts in ("2026-12-20T12:00:00Z", "2026-12-20T12:05:00Z"):
+        rec_ok = copy.deepcopy(rec_inv)
+        rec_ok["as_of"] = "2026-12-20T12:10:00Z"
+        rec_ok["adoption"]["observed_at"] = obs_ts
+        r_ok = pv.validate_record(rec_ok, record_dir=tmp_path)
+        assert r_ok["ok"] is True, r_ok["errors"]
+        assert not any("decision_after_adoption" in w for w in r_ok["warnings"]), r_ok["warnings"]
+
+
+def test_r5_opus_nb_deep_git_root_containment_all_5_bypass_layouts(tmp_path: Path):
+    """N-B: Close all 5 Opus --git-root containment bypass layouts while preserving valid worktrees."""
+    env = {
+        "PATH": os.environ["PATH"],
+        "GIT_AUTHOR_NAME": "Synthetic Author",
+        "GIT_AUTHOR_EMAIL": "synth@example.invalid",
+        "GIT_COMMITTER_NAME": "Synthetic Committer",
+        "GIT_COMMITTER_EMAIL": "synth@example.invalid",
+        "GIT_TERMINAL_PROMPT": "0",
+    }
+
+    outside_repo = tmp_path / "outside-repo"
+    out_sha, out_hashes = _init_synth_git_repo(
+        outside_repo, {"src/secret.py": b"secret1\nsecret2\nsecret3\n"}
+    )
+
+    git_root = tmp_path / "git-root"
+    git_root.mkdir()
+
+    def _rec(repo_name: str, sha: str = out_sha, blob: str = out_hashes["src/secret.py"], path: str = "src/secret.py") -> dict:
+        return _git_source_record(
+            commit_sha=sha,
+            blob_sha=blob,
+            git_repo=repo_name,
+            git_path=path,
+            supports=["src-doc-1@L1-L2"],
+        )
+
+    # Layout 1: Real .git directory containing an escaping commondir file (relative and absolute)
+    for name, cd_val in (
+        ("l1-real-git-cd-rel", "../../../outside-repo/.git\n"),
+        ("l1-real-git-cd-abs", f"{outside_repo / '.git'}\n"),
+    ):
+        repo_l1 = git_root / name
+        _init_synth_git_repo(repo_l1, {"README.md": b"decoy\n"})
+        (repo_l1 / ".git" / "commondir").write_text(cd_val, encoding="utf-8")
+        r1 = pv.validate_record(_rec(name), git_root=git_root)
+        assert r1["ok"] is False, (name, r1)
+        assert r1["sources_verified"] is False
+        assert any("commondir" in e and "escapes --git-root" in e for e in r1["errors"]), (name, r1["errors"])
+
+    # Layout 2: In-root .git symlink pointing to an in-root directory that contains an escaping commondir
+    in_root_gd = git_root / "in-root-gd-with-cd"
+    in_root_gd.mkdir()
+    (in_root_gd / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    (in_root_gd / "commondir").write_text(f"{outside_repo / '.git'}\n", encoding="utf-8")
+    repo_l2 = git_root / "l2-symlink-git-dir"
+    repo_l2.mkdir()
+    (repo_l2 / ".git").symlink_to(in_root_gd)
+    r2 = pv.validate_record(_rec("l2-symlink-git-dir"), git_root=git_root)
+    assert r2["ok"] is False, r2
+    assert r2["sources_verified"] is False
+    assert any("commondir" in e and "escapes --git-root" in e for e in r2["errors"]), r2["errors"]
+
+    # Layout 3: .git gitdir: file with multiple non-empty lines / embedded newline / trailing payload
+    legit_gd_host = git_root / "legit-gd-host"
+    legit_sha, legit_hashes = _init_synth_git_repo(legit_gd_host, {"src/app.py": b"ok1\nok2\nok3\n"})
+    for idx, bad_gitfile in enumerate(
+        (
+            "gitdir: ../legit-gd-host/.git\nextra-line\n",
+            "gitdir: ../legit-gd-host/.git\r\nsecond-payload\n",
+            "gitdir: ../legit-gd-host/.git\n\n",
+            "gitdir: ../legit-gd-host/.git\u2028/../../../outside-repo/.git\n",
+        ),
+        1,
+    ):
+        repo_l3 = git_root / f"l3-multiline-{idx}"
+        repo_l3.mkdir()
+        (repo_l3 / ".git").write_text(bad_gitfile, encoding="utf-8")
+        r3 = pv.validate_record(
+            _rec(f"l3-multiline-{idx}", sha=legit_sha, blob=legit_hashes["src/app.py"], path="src/app.py"),
+            git_root=git_root,
+        )
+        assert r3["ok"] is False, (idx, bad_gitfile, r3)
+        assert r3["sources_verified"] is False
+        assert any("exactly one line" in e for e in r3["errors"]), (idx, r3["errors"])
+
+    # Layout 4a: Symlinked .git/objects resolving outside --git-root
+    repo_l4a = git_root / "l4a-sym-objects"
+    _init_synth_git_repo(repo_l4a, {"README.md": b"decoy\n"})
+    import shutil
+
+    shutil.rmtree(repo_l4a / ".git" / "objects")
+    (repo_l4a / ".git" / "objects").symlink_to(outside_repo / ".git" / "objects")
+    r4a = pv.validate_record(_rec("l4a-sym-objects"), git_root=git_root)
+    assert r4a["ok"] is False, r4a
+    assert r4a["sources_verified"] is False
+    assert any("objects" in e and "escapes --git-root" in e for e in r4a["errors"]), r4a["errors"]
+
+    # Layout 4b: Linked in-root worktree whose commondir/objects is a symlink resolving outside --git-root
+    cd_sym_main = git_root / "l4b-cd-main"
+    _init_synth_git_repo(cd_sym_main, {"README.md": b"decoy\n"})
+    cd_sym_wt = git_root / "l4b-cd-wt"
+    subprocess.run(
+        ["git", "-C", str(cd_sym_main), "worktree", "add", "-q", "--detach", str(cd_sym_wt)],
+        check=True,
+        env=env,
+    )
+    shutil.rmtree(cd_sym_main / ".git" / "objects")
+    (cd_sym_main / ".git" / "objects").symlink_to(outside_repo / ".git" / "objects")
+    r4b = pv.validate_record(_rec("l4b-cd-wt"), git_root=git_root)
+    assert r4b["ok"] is False, r4b
+    assert r4b["sources_verified"] is False
+    assert any("objects" in e and "escapes --git-root" in e for e in r4b["errors"]), r4b["errors"]
+
+    # Layout 5a: objects/info/alternates in real .git dir listing an outside path (relative & absolute)
+    for name, alt_text in (
+        ("l5a-alt-rel", "../../../../outside-repo/.git/objects\n"),
+        ("l5a-alt-abs", f"# comment\n\n{outside_repo / '.git' / 'objects'}\n"),
+        ("l5a-alt-quoted", f'"{outside_repo / ".git" / "objects"}"\n'),
+    ):
+        repo_l5a = git_root / name
+        _init_synth_git_repo(repo_l5a, {"README.md": b"decoy\n"})
+        alt_dir = repo_l5a / ".git" / "objects" / "info"
+        alt_dir.mkdir(parents=True, exist_ok=True)
+        (alt_dir / "alternates").write_text(alt_text, encoding="utf-8")
+        r5a = pv.validate_record(_rec(name), git_root=git_root)
+        assert r5a["ok"] is False, (name, r5a)
+        assert r5a["sources_verified"] is False
+        assert any("alternates" in e for e in r5a["errors"]), (name, r5a["errors"])
+
+    # Layout 5b: objects/info/alternates in commondir of a linked in-root worktree listing an outside path
+    cd_alt_main = git_root / "l5b-cd-main"
+    _init_synth_git_repo(cd_alt_main, {"README.md": b"decoy\n"})
+    cd_alt_wt = git_root / "l5b-cd-wt"
+    subprocess.run(
+        ["git", "-C", str(cd_alt_main), "worktree", "add", "-q", "--detach", str(cd_alt_wt)],
+        check=True,
+        env=env,
+    )
+    cd_alt_info = cd_alt_main / ".git" / "objects" / "info"
+    cd_alt_info.mkdir(parents=True, exist_ok=True)
+    (cd_alt_info / "alternates").write_text(f"{outside_repo / '.git' / 'objects'}\n", encoding="utf-8")
+    r5b = pv.validate_record(_rec("l5b-cd-wt"), git_root=git_root)
+    assert r5b["ok"] is False, r5b
+    assert r5b["sources_verified"] is False
+    assert any("alternates" in e and "escapes --git-root" in e for e in r5b["errors"]), r5b["errors"]
+
+    # Layout 5c: Chained alternate inside --git-root whose own info/alternates escapes --git-root
+    chain_hop = git_root / "l5c-hop"
+    _init_synth_git_repo(chain_hop, {"README.md": b"hop\n"})
+    (chain_hop / ".git" / "objects" / "info").mkdir(parents=True, exist_ok=True)
+    (chain_hop / ".git" / "objects" / "info" / "alternates").write_text(
+        f"{outside_repo / '.git' / 'objects'}\n", encoding="utf-8"
+    )
+    chain_entry = git_root / "l5c-entry"
+    _init_synth_git_repo(chain_entry, {"README.md": b"entry\n"})
+    (chain_entry / ".git" / "objects" / "info").mkdir(parents=True, exist_ok=True)
+    (chain_entry / ".git" / "objects" / "info" / "alternates").write_text(
+        f"{chain_hop / '.git' / 'objects'}\n", encoding="utf-8"
+    )
+    r5c = pv.validate_record(_rec("l5c-entry"), git_root=git_root)
+    assert r5c["ok"] is False, r5c
+    assert any("alternates" in e and "escapes --git-root" in e for e in r5c["errors"]), r5c["errors"]
+
+    # Positive checks: legitimate in-root worktree, legitimate in-root alternates, and explicit --git-repos worktree
+    ok_wt = git_root / "ok-in-root-wt"
+    subprocess.run(
+        ["git", "-C", str(legit_gd_host), "worktree", "add", "-q", "--detach", str(ok_wt)],
+        check=True,
+        env=env,
+    )
+    r_ok_wt = pv.validate_record(
+        _rec("ok-in-root-wt", sha=legit_sha, blob=legit_hashes["src/app.py"], path="src/app.py"),
+        git_root=git_root,
+    )
+    assert r_ok_wt["ok"] is True, r_ok_wt["errors"]
+    assert r_ok_wt["sources_verified"] is True
+
+    ok_alt_repo = git_root / "ok-in-root-alt"
+    _init_synth_git_repo(ok_alt_repo, {"README.md": b"shared\n"})
+    (ok_alt_repo / ".git" / "objects" / "info").mkdir(parents=True, exist_ok=True)
+    (ok_alt_repo / ".git" / "objects" / "info" / "alternates").write_text(
+        f"# legitimate in-root shared object store\n\n{legit_gd_host / '.git' / 'objects'}\n",
+        encoding="utf-8",
+    )
+    r_ok_alt = pv.validate_record(
+        _rec("ok-in-root-alt", sha=legit_sha, blob=legit_hashes["src/app.py"], path="src/app.py"),
+        git_root=git_root,
+    )
+    assert r_ok_alt["ok"] is True, r_ok_alt["errors"]
+    assert r_ok_alt["sources_verified"] is True
+
+    ext_wt = tmp_path / "ok-ext-wt"
+    subprocess.run(
+        ["git", "-C", str(outside_repo), "worktree", "add", "-q", "--detach", str(ext_wt)],
+        check=True,
+        env=env,
+    )
+    r_ok_ext = pv.validate_record(_rec("ok-ext-wt"), git_repos={"ok-ext-wt": ext_wt})
+    assert r_ok_ext["ok"] is True, r_ok_ext["errors"]
+    assert r_ok_ext["sources_verified"] is True

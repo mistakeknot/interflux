@@ -278,8 +278,9 @@ def _default_claim_statement(question: str) -> str:
 
 
 def _escape_md_line(text: str) -> str:
-    """Prevent single-line prose values from injecting Markdown headings or block constructs."""
+    """Prevent single-line prose values from injecting Markdown headings, block constructs, or raw HTML."""
     cleaned = " ".join(text.splitlines()).strip()
+    cleaned = cleaned.replace("<", "&lt;")
     if MD_BLOCK_PREFIX_RE.match(cleaned):
         return "\\" + cleaned
     return cleaned
@@ -325,19 +326,46 @@ def _render_brief_markdown(
     next_check_owner: str,
     next_check_cost: str,
     sources_summary: list[str],
+    decision: dict[str, str] | None = None,
+    decided_by: str | None = None,
+    decision_evidence_ref: str | None = None,
 ) -> str:
     insight_line = f"- **Insight ref:** {_format_md_code(insight_ref)}\n" if insight_ref else ""
     sources_lines = "\n".join(f"- {item}" for item in sources_summary)
     limits_lines = "\n".join(f"- {_escape_md_line(lim)}" for lim in limits)
+    if decision is not None:
+        status_summary = (
+            f"{_format_md_code(decision['status'])} "
+            f"({_format_md_code(decision['receipt_id'])}) / `UNKNOWN` / `UNKNOWN`"
+        )
+        decision_lines = [
+            f"- **Status:** {_format_md_code(decision['status'])}",
+            f"- **Receipt ID:** {_format_md_code(decision['receipt_id'])}",
+            f"- **Decided at:** {_format_md_code(decision['decided_at'])}",
+            f"- **Authority:** {_format_md_code(decision['authority'])}",
+        ]
+        if decided_by is not None:
+            decision_lines.append(f"- **Decided by:** {_format_md_code(decided_by)}")
+        if decision_evidence_ref is not None:
+            decision_lines.append(
+                f"- **Decision evidence ref:** {_format_md_code(decision_evidence_ref)}"
+            )
+        decision_section = (
+            "## Ratified Decision\n\n" + "\n".join(decision_lines) + "\n\n"
+        )
+    else:
+        status_summary = "`pending` / `UNKNOWN` / `UNKNOWN`"
+        decision_section = ""
     return (
         f"# Pollard Brief: {_escape_md_line(record_id)}\n\n"
         f"- **As of:** {_format_md_code(as_of)}\n"
         f"- **Owner:** {_format_md_code(owner)}\n"
         f"- **Visibility:** {_format_md_code(visibility)}\n"
         f"{insight_line}"
-        f"- **Decision / Adoption / Outcome:** `pending` / `UNKNOWN` / `UNKNOWN`\n\n"
+        f"- **Decision / Adoption / Outcome:** {status_summary}\n\n"
         f"## Question\n\n"
         f"{_escape_md_line(question)}\n\n"
+        f"{decision_section}"
         f"## Recommendation\n\n"
         f"{_escape_md_line(recommendation)}\n\n"
         f"## Decision-Bearing Claim & Pinned Evidence\n\n"
@@ -350,9 +378,9 @@ def _render_brief_markdown(
         f"- **Prediction:** {_escape_md_line(prediction)}\n"
         f"- **Falsifier:** {_escape_md_line(falsifier)}\n\n"
         f"## Escalation & Review\n\n"
-        f"- Default arm: 1 investigator + compact `pollard/0.2` appendix (`record.json`).\n"
+        f"- Post-decision receipt & `adoption -> outcome` tracker (`pollard/0.2` appendix in `record.json`; pre-decision deliberation uses cross-lab-audited interactive tradeoffs).\n"
         f"- Escalate only on genuine contradiction or high stakes (`/interflux:interpeer` or `/interflux:dialectic`; multi-agent council remains parked until the 4-case Graduation Bar passes).\n"
-        f"- Route consequential briefs to one independent cross-lab reader (`limits[]`, `falsifier`, pinned line checks).\n"
+        f"- Route consequential records to one independent cross-lab reader (`limits[]`, `falsifier`, pinned line checks) and close the loop with `record-adoption` / `record-outcome`.\n"
     )
 
 
@@ -777,6 +805,12 @@ def _cmd_init(args: argparse.Namespace) -> int:
     _validate_optional_clean_text(args.next_check_owner, "--next-check-owner")
     _validate_clean_text(args.next_check_cost, "--next-check-cost")
     _validate_optional_clean_text(args.origin_id, "--origin-id")
+    _validate_optional_clean_text(args.decision_status, "--decision-status")
+    _validate_optional_clean_text(args.decided_by, "--decided-by")
+    _validate_optional_clean_text(args.decision_receipt_id, "--decision-receipt-id")
+    _validate_optional_clean_text(args.decided_at, "--decided-at")
+    _validate_optional_clean_text(args.decision_authority, "--decision-authority")
+    _validate_optional_clean_text(args.decision_evidence_ref, "--decision-evidence-ref")
     for lim in args.limit or ():
         _validate_clean_text(lim, "--limit")
     for item in args.git_repos or ():
@@ -826,13 +860,87 @@ def _cmd_init(args: argparse.Namespace) -> int:
         raise RecordError(f"--sources-root is not an existing directory: {args.sources_root}")
 
     as_of = args.as_of if args.as_of is not None else _format_utc(_utc_now())
+
+    # 1-step post-decision receipt capture (5C alignment): if any decision flag is
+    # provided, require a complete valid decision receipt and enforce decided_at <= as_of.
+    init_decision: dict[str, str] | None = None
+    init_decided_by: str | None = args.decided_by
+    init_decision_evidence_ref: str | None = args.decision_evidence_ref
+    any_decision_flag = any(
+        val is not None
+        for val in (
+            args.decision_status,
+            args.decided_by,
+            args.decision_receipt_id,
+            args.decided_at,
+            args.decision_authority,
+            args.decision_evidence_ref,
+        )
+    )
+    if any_decision_flag:
+        effective_authority = (
+            args.decision_authority
+            if args.decision_authority is not None
+            else args.decided_by
+        )
+        missing_dec: list[str] = []
+        if args.decision_status is None:
+            missing_dec.append("--decision-status")
+        if args.decision_receipt_id is None:
+            missing_dec.append("--decision-receipt-id")
+        if effective_authority is None:
+            missing_dec.append("--decision-authority (or --decided-by)")
+        if missing_dec:
+            raise RecordError(
+                f"incomplete decision receipt on init: missing {', '.join(missing_dec)}"
+            )
+        if not pv._is_non_empty_str(args.decision_status):
+            raise RecordError("--decision-status: required non-empty string")
+        if not pv._is_non_empty_str(args.decision_receipt_id):
+            raise RecordError("--decision-receipt-id: required non-empty string")
+        if not pv._is_non_empty_str(effective_authority):
+            raise RecordError(
+                "--decision-authority/--decided-by: required non-empty string"
+            )
+        if args.decided_by is not None and not pv._is_non_empty_str(args.decided_by):
+            raise RecordError("--decided-by: must be a non-empty string when provided")
+        if args.decision_evidence_ref is not None and not pv._is_non_empty_str(
+            args.decision_evidence_ref
+        ):
+            raise RecordError(
+                "--decision-evidence-ref: must be a non-empty string when provided"
+            )
+        decided_at = args.decided_at if args.decided_at is not None else as_of
+        dec_dt = pv._parse_utc_rfc3339(decided_at)
+        if dec_dt is None:
+            raise RecordError(
+                f"--decided-at: required strict RFC 3339 UTC timestamp, got {decided_at!r}"
+            )
+        as_of_dt = pv._parse_utc_rfc3339(as_of)
+        if as_of_dt is not None and dec_dt > as_of_dt:
+            raise RecordError(
+                f"decision.decided_at ({decided_at!r}) cannot postdate record as_of ({as_of!r})"
+            )
+        init_decision = {
+            "receipt_id": args.decision_receipt_id,
+            "decided_at": decided_at,
+            "status": args.decision_status,
+            "authority": effective_authority,
+        }
+
     claim_stmt = args.claim if args.claim is not None else _default_claim_statement(args.question)
     limits = list(args.limit) if args.limit else [DEFAULT_LIMIT]
-    recommendation_summary = (
-        args.recommendation
-        if args.recommendation is not None
-        else f"Pending recommendation for {args.id}; confirm limits and falsifier before deciding."
-    )
+    if args.recommendation is not None:
+        recommendation_summary = args.recommendation
+    elif init_decision is not None:
+        recommendation_summary = (
+            f"Ratified decision ({init_decision['status']}) recorded for {args.id}; "
+            "track adoption and post-adoption outcome receipts."
+        )
+    else:
+        recommendation_summary = (
+            f"Pending recommendation for {args.id}; confirm limits and falsifier before deciding."
+        )
     prediction = args.prediction if args.prediction is not None else DEFAULT_PREDICTION
     falsifier = args.falsifier if args.falsifier is not None else DEFAULT_FALSIFIER
     next_check_desc = (
@@ -938,6 +1046,9 @@ def _cmd_init(args: argparse.Namespace) -> int:
         next_check_owner=next_check_owner,
         next_check_cost=next_check_cost,
         sources_summary=sources_summary,
+        decision=init_decision,
+        decided_by=init_decided_by,
+        decision_evidence_ref=init_decision_evidence_ref,
     )
 
     record: dict[str, Any] = {
@@ -971,7 +1082,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
                 "summary": recommendation_summary,
                 "claim_ids": ["CLM-1"],
             },
-            "decision": None,
+            "decision": init_decision,
             "experiment": {
                 "prediction": prediction,
                 "falsifier": falsifier,
@@ -1081,6 +1192,7 @@ def _apply_revision(
     force: bool,
     supersede: bool,
     allow_without_decision: bool,
+    allow_redecision_after_adoption: bool,
     as_of_arg: str | None,
     insight_ref: str | None,
     upgrade_to_0_2: bool,
@@ -1231,23 +1343,41 @@ def _apply_revision(
                 }
             )
 
-        # P3-2: enforce decision/adoption existence & temporal ordering.
+        # P3-2: require existing decision before adoption unless explicitly overridden.
         eff_dec = updated.get("decision")
-        if eff_dec is None:
-            if not allow_without_decision:
-                raise RecordError(
-                    "cannot record adoption while decision is null "
-                    "(record a decision first, or pass --allow-without-decision for historical records)"
-                )
-        elif isinstance(eff_dec, dict):
-            dec_dt = pv._parse_utc_rfc3339(eff_dec.get("decided_at"))
-            ad_dt = pv._parse_utc_rfc3339(ad.get("observed_at"))
-            if dec_dt is not None and ad_dt is not None and ad_dt < dec_dt:
-                raise RecordError(
-                    f"adoption.observed_at ({ad.get('observed_at')!r}) cannot predate "
-                    f"decision.decided_at ({eff_dec.get('decided_at')!r})"
-                )
+        if eff_dec is None and not allow_without_decision:
+            raise RecordError(
+                "cannot record adoption while decision is null "
+                "(record a decision first, or pass --allow-without-decision for historical records)"
+            )
         updated["adoption"] = ad
+
+    # N-A / P3-2: enforce decision.decided_at <= adoption.observed_at whenever
+    # record-decision, record-adoption, or revise produces both a non-null decision
+    # and a non-"UNKNOWN" adoption (overrideable only via --allow-redecision-after-adoption
+    # on record-decision / revise).
+    if (
+        decision_receipt is not None
+        or adoption_receipt is not None
+        or command_name in ("record-decision", "revise")
+    ):
+        eff_dec = updated.get("decision")
+        eff_ad = updated.get("adoption")
+        if isinstance(eff_dec, dict) and isinstance(eff_ad, dict):
+            dec_dt = pv._parse_utc_rfc3339(eff_dec.get("decided_at"))
+            ad_dt = pv._parse_utc_rfc3339(eff_ad.get("observed_at"))
+            if dec_dt is not None and ad_dt is not None and dec_dt > ad_dt:
+                if adoption_receipt is not None and decision_receipt is None and not allow_redecision_after_adoption:
+                    raise RecordError(
+                        f"adoption.observed_at ({eff_ad.get('observed_at')!r}) cannot predate "
+                        f"decision.decided_at ({eff_dec.get('decided_at')!r})"
+                    )
+                if not allow_redecision_after_adoption:
+                    raise RecordError(
+                        f"decision.decided_at ({eff_dec.get('decided_at')!r}) cannot postdate "
+                        f"adoption.observed_at ({eff_ad.get('observed_at')!r}) without "
+                        "--allow-redecision-after-adoption"
+                    )
 
     if outcome_receipt is not None:
         prev_out = prev_record.get("outcome")
@@ -1540,6 +1670,36 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_init.add_argument("--as-of", default=None, help="Explicit strict RFC 3339 UTC timestamp (default: current UTC)")
     p_init.add_argument("--insight-ref", default=None, help="Optional Citadel/Beads/Autarch Insight.ID reference")
+    p_init.add_argument(
+        "--decision-status",
+        default=None,
+        help="Optional 1-step post-decision receipt status (e.g., approved, deferred, rejected)",
+    )
+    p_init.add_argument(
+        "--decided-by",
+        default=None,
+        help="Optional decision maker role (also satisfies decision.authority if --decision-authority is omitted)",
+    )
+    p_init.add_argument(
+        "--decision-receipt-id",
+        default=None,
+        help="Optional external decision receipt ID (required if any --decision-* / --decided-* flag is set)",
+    )
+    p_init.add_argument(
+        "--decided-at",
+        default=None,
+        help="Optional strict RFC 3339 UTC decision timestamp (defaults to as_of when decision flags are set; must be <= as_of)",
+    )
+    p_init.add_argument(
+        "--decision-authority",
+        default=None,
+        help="Optional decision authority role or system (required unless --decided-by is set when recording a decision on init)",
+    )
+    p_init.add_argument(
+        "--decision-evidence-ref",
+        default=None,
+        help="Optional contextual decision evidence reference rendered in brief.md",
+    )
     p_init.add_argument("--claim", default=None, help="Initial atomic claim statement (<=280 chars, 1 sentence)")
     p_init.add_argument(
         "--claim-kind",
@@ -1608,6 +1768,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Allow recording adoption when decision is still null (historical records only)",
     )
+    p_rev.add_argument(
+        "--allow-redecision-after-adoption",
+        action="store_true",
+        help="Explicitly allow decision.decided_at to postdate adoption.observed_at (e.g., post-adoption re-decision)",
+    )
     p_rev.add_argument("--decision-receipt-id", default=None)
     p_rev.add_argument("--decision-status", default=None)
     p_rev.add_argument("--decision-authority", default=None)
@@ -1645,6 +1810,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_dec.add_argument("--status", required=True, help="Decision status (e.g., approved, deferred, rejected)")
     p_dec.add_argument("--authority", required=True, help="Decision authority role or system")
     p_dec.add_argument("--decided-at", default=None, help="RFC 3339 UTC timestamp (default: revision as_of)")
+    p_dec.add_argument(
+        "--allow-redecision-after-adoption",
+        action="store_true",
+        help="Explicitly allow decision.decided_at to postdate an existing adoption.observed_at",
+    )
 
     # record-adoption
     p_adopt = subparsers.add_parser(
@@ -1725,6 +1895,7 @@ def main(argv: list[str] | None = None) -> int:
                 force=args.force,
                 supersede=args.supersede,
                 allow_without_decision=args.allow_without_decision,
+                allow_redecision_after_adoption=args.allow_redecision_after_adoption,
                 as_of_arg=args.as_of,
                 insight_ref=args.insight_ref,
                 upgrade_to_0_2=args.upgrade_to_0_2,
@@ -1758,6 +1929,7 @@ def main(argv: list[str] | None = None) -> int:
                 force=args.force,
                 supersede=args.supersede,
                 allow_without_decision=False,
+                allow_redecision_after_adoption=args.allow_redecision_after_adoption,
                 as_of_arg=args.as_of,
                 insight_ref=args.insight_ref,
                 upgrade_to_0_2=False,
@@ -1791,6 +1963,7 @@ def main(argv: list[str] | None = None) -> int:
                 force=args.force,
                 supersede=args.supersede,
                 allow_without_decision=args.allow_without_decision,
+                allow_redecision_after_adoption=False,
                 as_of_arg=args.as_of,
                 insight_ref=args.insight_ref,
                 upgrade_to_0_2=False,
@@ -1824,6 +1997,7 @@ def main(argv: list[str] | None = None) -> int:
                 force=args.force,
                 supersede=args.supersede,
                 allow_without_decision=False,
+                allow_redecision_after_adoption=False,
                 as_of_arg=args.as_of,
                 insight_ref=args.insight_ref,
                 upgrade_to_0_2=False,
