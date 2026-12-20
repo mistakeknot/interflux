@@ -1,13 +1,13 @@
 ---
 name: pollard
-description: Brief-first Pollard workflow entry point across research, explore, review, dialectic, and evaluate — scaffolds a 1-page brief plus validated pollard/0.2 appendix and closes the loop with receipt-locked revisions
+description: Post-decision 5C Pollard receipt and adoption -> outcome tracker across research, explore, review, dialectic, and evaluate — pairs cross-lab-audited interactive pre-decision tradeoffs with 1-step validated pollard/0.2 receipt capture and receipt-locked outcome tracking
 user_invocable: true
-argument-hint: "[research|explore|review|dialectic|evaluate|decision|adoption|outcome] <question, target, or record path>"
+argument-hint: "[receipt|adoption|outcome|decision|research|explore|review|dialectic|evaluate] <question, target, or record path>"
 ---
 
 # /interflux:pollard
 
-Unified brief-first entry point for Pollard workflows in `interflux`.
+Entry point for the two-stage `5C` Pollard workflow in `interflux` (post-decision receipt & `adoption -> outcome` tracker).
 
 ## Arguments
 
@@ -15,24 +15,28 @@ Unified brief-first entry point for Pollard workflows in `interflux`.
 
 ## Execution
 
-Load the `interflux:pollard-brief` (`skills/pollard-brief/SKILL.md`) skill and follow its simple-default escalation ladder:
+Load the `interflux:pollard-brief` (`skills/pollard-brief/SKILL.md`) skill and follow the two-stage `5C` posture:
 
-1. **Default (1 investigator, brief-first):** Determine the mode (`research`, `explore`, `review`, `dialectic`, or `evaluate`; default `research` if unspecified), scaffold `brief.md` + compact `pollard/0.2` JSON (`record.json`, ~40–80 lines) using `scripts/pollard_record.py init` with at least one pinned external source (`--git-source` / `--source-git` or `--source-file`, appending `#Lstart-Lend` for `direct_observation`), and validate automatically with `scripts/pollard_validate.py --git-root` (or `--sources-root` / `--brief-root`). Never hand-author raw JSON from scratch.
-2. **Escalate within budget only on genuine contradiction, uncertainty, or high stakes:**
-   - Cross-AI second opinion: `/interflux:interpeer` (`interflux:interpeer-engine`)
-   - Structured thesis/antithesis: `/interflux:dialectic`
-   - **Multi-agent council remains parked** until it beats the single-investigator baseline on the 4-case Graduation Bar (`>= 4` unseen cases, independent readers, median review time `<= +10%`, no higher spend).
-3. **Independent cross-lab reader (consequential records):** Route the brief and appendix to one independent cross-lab reader to audit `limits[]`, `experiment.falsifier`, `next_checks[]`, and pinned `@L...` line citations.
-4. **Close the loop with receipt-locked revisions:** When the request is `decision`, `adoption`, or `outcome` (or closing an existing record), run `scripts/pollard_record.py record-decision`, `record-adoption`, or `record-outcome` (or `revise`) so `scripts/pollard_validate.py --previous` verifies every transition atomically while keeping `adoption` and `outcome` at `"UNKNOWN"` until verified `Citadel`/Beads/`Autarch` receipts exist.
+1. **Stage 1 — Pre-Decision Deliberation (Interactive Tradeoffs + Cross-Lab Audit):** Do **not** spend tokens authoring heavy upfront pre-decision `pollard/0.2` memos. Walk assumptions and tradeoffs interactively with the decision owner and audit consequential calls with **one independent cross-lab reader** (`limits[]`, `experiment.falsifier`, unchecked facts, pinned `@L...` citations). Escalate within budget only on genuine contradiction or high stakes to `/interflux:interpeer` (`interflux:interpeer-engine`) or `/interflux:dialectic`; **multi-agent council remains PARKED** behind the 4-case **Graduation Bar** (`>= 4` unseen cases, independent readers, median review time `<= +10%`, no higher spend).
+2. **Stage 2 — Post-Decision Receipt Capture (1-Step Primary `/interflux:pollard` Workflow):** Once a decision is ratified, capture `brief.md` + compact `pollard/0.2` `record.json` (~40–80 lines) in one command using `scripts/pollard_record.py init --decision-status ... --decision-receipt-id ... --decision-authority ...` (or `--decided-by ...`) with at least one pinned external source (`--git-source` / `--source-git` or `--source-file`, appending `#Lstart-Lend` for `direct_observation`) and automatic fail-closed validation via `scripts/pollard_validate.py`. Never hand-author raw JSON from scratch. (Omit `--decision-*` flags on `init` only when an explicit pre-decision `decision: null` draft is wanted.)
+3. **Track `adoption -> outcome` Through Observation Windows:** Keep `adoption` and `outcome` at `"UNKNOWN"` until verified `Citadel`/Beads/`Autarch` receipts exist and observation windows close. Close the loop atomically with `scripts/pollard_record.py record-adoption` once shipped and `record-outcome` paired with verified `Alephspect` feedback (`scripts/pollard_outcome_collect.py` / `docs/spec/contracts/pollard-skaffen-feedback-0.1.md`), using `record-decision` / `revise` whenever updating pre-decision records or superseding receipts.
 
 ## Quick Examples
 
 ```bash
-# Start a brief-first investigation pinned to a local git checkout
-/interflux:pollard research "Should service X adopt SQLite WAL mode?"
+# 1-step post-decision receipt capture pinned to a local git checkout (adoption/outcome stay "UNKNOWN")
+python3 scripts/pollard_record.py init \
+  --out-dir ./case \
+  --id POLL-WAL-1 \
+  --owner platform-lead \
+  --question "Should service X adopt SQLite WAL mode?" \
+  --decision-status approved \
+  --decision-receipt-id DEC-1 \
+  --decision-authority tech-lead \
+  --git-root /path/to/repos \
+  --git-source "svc:src/db.py#L10-L25"
 
-# Close the loop on an existing pollard/0.2 record via offline CLI helper
-python3 scripts/pollard_record.py record-decision ./case/record.json --out ./case/record.v2.json --receipt-id DEC-1 --status approved --authority tech-lead
-python3 scripts/pollard_record.py record-adoption ./case/record.v2.json --out ./case/record.v3.json --status adopted --receipt-id PR-99 --evidence-ref "pr:99@deadbeef"
-python3 scripts/pollard_record.py record-outcome ./case/record.v3.json --out ./case/record.v4.json --status helped --receipt-id EVAL-1 --evidence-ref "alephspect:summary-w51"
+# Track verified adoption and post-window outcome receipts atomically
+python3 scripts/pollard_record.py record-adoption ./case/record.json --out ./case/record.v2.json --status adopted --receipt-id PR-99 --evidence-ref "pr:99@deadbeef" --brief-root ./case --git-root /path/to/repos
+python3 scripts/pollard_record.py record-outcome ./case/record.v2.json --out ./case/record.v3.json --status helped --receipt-id EVAL-1 --evidence-ref "alephspect:summary-w51" --brief-root ./case --git-root /path/to/repos
 ```

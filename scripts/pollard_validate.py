@@ -691,7 +691,328 @@ def _build_hardened_git_env(ceiling_dir: Path) -> dict[str, str]:
     return git_env
 
 
-MAX_GIT_POINTER_FILE_BYTES = 64 * 1024  # 64 KiB cap for .git / commondir files
+MAX_GIT_POINTER_FILE_BYTES = 64 * 1024  # 64 KiB cap for .git / commondir / alternates files
+MAX_GIT_ALTERNATES_DEPTH = 8
+UNICODE_LINE_SEPARATORS = frozenset({"\x85", "\u2028", "\u2029"})
+
+
+def _has_unicode_line_separators(text: str) -> bool:
+    return any(ch in UNICODE_LINE_SEPARATORS for ch in text)
+
+
+def _extract_single_git_pointer_line(
+    text: str,
+    *,
+    file_desc: str,
+    repo_name: str,
+    label: str,
+    errors: list[str],
+) -> str | None:
+    """Require exactly one line (optional single trailing LF/CRLF) without embedded newlines or trailing payload."""
+    if text.endswith("\r\n"):
+        body = text[:-2]
+    elif text.endswith("\n"):
+        body = text[:-1]
+    else:
+        body = text
+    if (
+        not body
+        or "\n" in body
+        or "\r" in body
+        or _has_unicode_line_separators(body)
+    ):
+        errors.append(
+            f"{label}: {file_desc} for {repo_name!r} must contain exactly one line without embedded newlines or trailing payload"
+        )
+        return None
+    return body
+
+
+def _validate_git_objects_containment(
+    objects_path: Path,
+    git_root_resolved: Path,
+    repo_name: str,
+    label: str,
+    errors: list[str],
+    *,
+    visited_objects: set[Path],
+    depth: int = 0,
+) -> bool:
+    """Verify git objects dir, info/pack subdirs, and objects/info/alternates stay strictly within --git-root."""
+    if depth > MAX_GIT_ALTERNATES_DEPTH:
+        errors.append(
+            f"{label}: objects/info/alternates nesting exceeds maximum depth ({MAX_GIT_ALTERNATES_DEPTH}) for {repo_name!r}"
+        )
+        return False
+
+    try:
+        os.lstat(objects_path)
+    except FileNotFoundError:
+        return True
+    except OSError as exc:
+        errors.append(
+            f"{label}: cannot inspect git objects for {repo_name!r}: {exc}"
+        )
+        return False
+
+    try:
+        resolved_objects = objects_path.resolve(strict=True)
+    except (FileNotFoundError, OSError, ValueError, RuntimeError) as exc:
+        errors.append(
+            f"{label}: cannot resolve git objects for {repo_name!r}: {exc}"
+        )
+        return False
+    if not resolved_objects.is_relative_to(git_root_resolved):
+        errors.append(
+            f"{label}: git objects path escapes --git-root for {repo_name!r}"
+        )
+        return False
+    if not os.path.isdir(resolved_objects):
+        errors.append(
+            f"{label}: git objects path is not a directory for {repo_name!r}"
+        )
+        return False
+
+    if resolved_objects in visited_objects:
+        return True
+    visited_objects.add(resolved_objects)
+
+    for subdir_name in ("pack", "info"):
+        sub_path = resolved_objects / subdir_name
+        try:
+            os.lstat(sub_path)
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            errors.append(
+                f"{label}: cannot inspect objects/{subdir_name} for {repo_name!r}: {exc}"
+            )
+            return False
+        try:
+            resolved_sub = sub_path.resolve(strict=True)
+        except (FileNotFoundError, OSError, ValueError, RuntimeError) as exc:
+            errors.append(
+                f"{label}: cannot resolve objects/{subdir_name} for {repo_name!r}: {exc}"
+            )
+            return False
+        if not resolved_sub.is_relative_to(git_root_resolved):
+            errors.append(
+                f"{label}: objects/{subdir_name} escapes --git-root for {repo_name!r}"
+            )
+            return False
+        if not os.path.isdir(resolved_sub):
+            errors.append(
+                f"{label}: objects/{subdir_name} is not a directory for {repo_name!r}"
+            )
+            return False
+
+    alternates_file = resolved_objects / "info" / "alternates"
+    try:
+        alt_st = os.lstat(alternates_file)
+    except FileNotFoundError:
+        return True
+    except OSError as exc:
+        errors.append(
+            f"{label}: cannot inspect objects/info/alternates for {repo_name!r}: {exc}"
+        )
+        return False
+
+    alt_target = alternates_file
+    if stat.S_ISLNK(alt_st.st_mode):
+        try:
+            alt_target = alternates_file.resolve(strict=True)
+        except (FileNotFoundError, OSError, ValueError, RuntimeError) as exc:
+            errors.append(
+                f"{label}: cannot resolve objects/info/alternates symlink for {repo_name!r}: {exc}"
+            )
+            return False
+        if not alt_target.is_relative_to(git_root_resolved):
+            errors.append(
+                f"{label}: objects/info/alternates symlink escapes --git-root for {repo_name!r}"
+            )
+            return False
+
+    raw_alt = _read_bounded_bytes(
+        alt_target,
+        MAX_GIT_POINTER_FILE_BYTES,
+        label,
+        f"{repo_name}/objects/info/alternates",
+        errors,
+    )
+    if raw_alt is None:
+        return False
+    try:
+        alt_text = raw_alt.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        errors.append(
+            f"{label}: objects/info/alternates for {repo_name!r} is not valid UTF-8: {exc}"
+        )
+        return False
+
+    for raw_line in alt_text.split("\n"):
+        line = raw_line[:-1] if raw_line.endswith("\r") else raw_line
+        if not line or line.startswith("#"):
+            continue
+        if (
+            line.startswith('"')
+            or _has_forbidden_path_chars(line)
+            or _has_control_chars(line)
+            or _has_unicode_line_separators(line)
+        ):
+            errors.append(
+                f"{label}: objects/info/alternates contains disallowed or quoted entry {line!r} for {repo_name!r}"
+            )
+            return False
+        alt_p = Path(line)
+        candidate_alt = alt_p if alt_p.is_absolute() else (resolved_objects / alt_p)
+        try:
+            resolved_alt = candidate_alt.resolve(strict=True)
+        except (FileNotFoundError, OSError, ValueError, RuntimeError) as exc:
+            errors.append(
+                f"{label}: cannot resolve objects/info/alternates entry {line!r} for {repo_name!r}: {exc}"
+            )
+            return False
+        if not resolved_alt.is_relative_to(git_root_resolved):
+            errors.append(
+                f"{label}: objects/info/alternates entry {line!r} escapes --git-root for {repo_name!r}"
+            )
+            return False
+        if not os.path.isdir(resolved_alt):
+            errors.append(
+                f"{label}: objects/info/alternates entry {line!r} is not a directory for {repo_name!r}"
+            )
+            return False
+        if not _validate_git_objects_containment(
+            resolved_alt,
+            git_root_resolved,
+            repo_name,
+            label,
+            errors,
+            visited_objects=visited_objects,
+            depth=depth + 1,
+        ):
+            return False
+
+    return True
+
+
+def _validate_gitdir_containment(
+    resolved_gitdir: Path,
+    git_root_resolved: Path,
+    repo_name: str,
+    label: str,
+    errors: list[str],
+) -> bool:
+    """Verify gitdir, any commondir target, objects/, and objects/info/alternates stay within --git-root."""
+    visited_dirs: set[Path] = set()
+    visited_objects: set[Path] = set()
+    queue: list[Path] = [resolved_gitdir]
+
+    while queue:
+        cur_dir = queue.pop(0)
+        if cur_dir in visited_dirs:
+            continue
+        if len(visited_dirs) >= MAX_GIT_ALTERNATES_DEPTH:
+            errors.append(
+                f"{label}: commondir chain exceeds maximum depth for {repo_name!r}"
+            )
+            return False
+        visited_dirs.add(cur_dir)
+
+        if not _validate_git_objects_containment(
+            cur_dir / "objects",
+            git_root_resolved,
+            repo_name,
+            label,
+            errors,
+            visited_objects=visited_objects,
+        ):
+            return False
+
+        commondir_file = cur_dir / "commondir"
+        try:
+            cd_st = os.lstat(commondir_file)
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            errors.append(
+                f"{label}: cannot inspect gitdir commondir for {repo_name!r}: {exc}"
+            )
+            return False
+
+        cd_target = commondir_file
+        if stat.S_ISLNK(cd_st.st_mode):
+            try:
+                cd_target = commondir_file.resolve(strict=True)
+            except (FileNotFoundError, OSError, ValueError, RuntimeError) as exc:
+                errors.append(
+                    f"{label}: cannot resolve commondir symlink for {repo_name!r}: {exc}"
+                )
+                return False
+            if not cd_target.is_relative_to(git_root_resolved):
+                errors.append(
+                    f"{label}: gitdir commondir symlink escapes --git-root for {repo_name!r}"
+                )
+                return False
+
+        raw_cd = _read_bounded_bytes(
+            cd_target,
+            MAX_GIT_POINTER_FILE_BYTES,
+            label,
+            f"{repo_name}/.git/commondir",
+            errors,
+        )
+        if raw_cd is None:
+            return False
+        try:
+            cd_text = raw_cd.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            errors.append(
+                f"{label}: commondir for {repo_name!r} is not valid UTF-8: {exc}"
+            )
+            return False
+        cd_line = _extract_single_git_pointer_line(
+            cd_text,
+            file_desc="commondir file",
+            repo_name=repo_name,
+            label=label,
+            errors=errors,
+        )
+        if cd_line is None:
+            return False
+        cd_clean = cd_line.strip()
+        if (
+            not cd_clean
+            or cd_clean != cd_line
+            or _has_forbidden_path_chars(cd_clean)
+            or _has_control_chars(cd_clean)
+        ):
+            errors.append(
+                f"{label}: commondir path is invalid for {repo_name!r}"
+            )
+            return False
+        cd_p = Path(cd_clean)
+        candidate_cd = cd_p if cd_p.is_absolute() else (cur_dir / cd_p)
+        try:
+            resolved_cd = candidate_cd.resolve(strict=True)
+        except (FileNotFoundError, OSError, ValueError, RuntimeError) as exc:
+            errors.append(
+                f"{label}: cannot resolve gitdir commondir {cd_clean!r} for {repo_name!r}: {exc}"
+            )
+            return False
+        if not resolved_cd.is_relative_to(git_root_resolved):
+            errors.append(
+                f"{label}: gitdir commondir {cd_clean!r} escapes --git-root for {repo_name!r}"
+            )
+            return False
+        if not os.path.isdir(resolved_cd):
+            errors.append(
+                f"{label}: gitdir commondir {cd_clean!r} is not a directory for {repo_name!r}"
+            )
+            return False
+        queue.append(resolved_cd)
+
+    return True
 
 
 def _validate_git_root_marker(
@@ -704,8 +1025,9 @@ def _validate_git_root_marker(
     """Verify repo_dir/.git under --git-root stays strictly contained within --git-root.
 
     Rejects missing .git (bare/embedded repos), unreadable .git, non-dir/non-regular .git
-    (FIFOs/sockets/devices), symlinks escaping --git-root, and `.git` gitdir files (plus
-    linked worktree `commondir` files) whose resolved targets escape --git-root.
+    (FIFOs/sockets/devices), escaping .git symlinks, multi-line or malformed `.git` gitdir
+    files, escaping `commondir` files (in real `.git` dirs, symlinked `.git` dirs, or
+    worktree gitdirs), escaping `objects` symlinks, and escaping `objects/info/alternates`.
     """
     git_marker = repo_dir / ".git"
     try:
@@ -748,7 +1070,19 @@ def _validate_git_root_marker(
         effective_marker = resolved_marker
 
     if stat.S_ISDIR(effective_st.st_mode):
-        return True
+        try:
+            resolved_gitdir = effective_marker.resolve(strict=True)
+        except (FileNotFoundError, OSError, ValueError, RuntimeError) as exc:
+            errors.append(f"{label}: cannot resolve .git for {repo_name!r}: {exc}")
+            return False
+        if not resolved_gitdir.is_relative_to(git_root_resolved):
+            errors.append(
+                f"{label}: .git directory escapes --git-root for {repo_name!r}"
+            )
+            return False
+        return _validate_gitdir_containment(
+            resolved_gitdir, git_root_resolved, repo_name, label, errors
+        )
 
     if not stat.S_ISREG(effective_st.st_mode):
         errors.append(
@@ -766,15 +1100,25 @@ def _validate_git_root_marker(
     except UnicodeDecodeError as exc:
         errors.append(f"{label}: .git file for {repo_name!r} is not valid UTF-8: {exc}")
         return False
-    first_line = text.splitlines()[0] if text.splitlines() else ""
-    if not first_line.startswith("gitdir:"):
+    single_line = _extract_single_git_pointer_line(
+        text,
+        file_desc=".git file",
+        repo_name=repo_name,
+        label=label,
+        errors=errors,
+    )
+    if single_line is None:
+        return False
+    if not single_line.startswith("gitdir:"):
         errors.append(
             f"{label}: .git file for {repo_name!r} is missing a valid 'gitdir:' directive"
         )
         return False
-    raw_gitdir = first_line[len("gitdir:") :].strip()
+    after_prefix = single_line[len("gitdir:") :]
+    raw_gitdir = after_prefix.lstrip(" ")
     if (
         not raw_gitdir
+        or raw_gitdir != raw_gitdir.rstrip()
         or _has_forbidden_path_chars(raw_gitdir)
         or _has_control_chars(raw_gitdir)
     ):
@@ -802,62 +1146,9 @@ def _validate_git_root_marker(
         )
         return False
 
-    # Linked worktrees inside --git-root also carry a commondir pointer; keep it inside --git-root too.
-    commondir_file = resolved_gitdir / "commondir"
-    try:
-        cd_st = os.lstat(commondir_file)
-    except FileNotFoundError:
-        return True
-    except OSError as exc:
-        errors.append(
-            f"{label}: cannot inspect gitdir commondir for {repo_name!r}: {exc}"
-        )
-        return False
-
-    cd_target = commondir_file
-    if stat.S_ISLNK(cd_st.st_mode):
-        try:
-            cd_target = commondir_file.resolve(strict=True)
-        except (OSError, ValueError, RuntimeError) as exc:
-            errors.append(
-                f"{label}: cannot resolve commondir symlink for {repo_name!r}: {exc}"
-            )
-            return False
-        if not cd_target.is_relative_to(git_root_resolved):
-            errors.append(
-                f"{label}: gitdir commondir symlink escapes --git-root for {repo_name!r}"
-            )
-            return False
-    raw_cd = _read_bounded_bytes(
-        cd_target, MAX_GIT_POINTER_FILE_BYTES, label, f"{repo_name}/.git/commondir", errors
+    return _validate_gitdir_containment(
+        resolved_gitdir, git_root_resolved, repo_name, label, errors
     )
-    if raw_cd is None:
-        return False
-    try:
-        cd_line = raw_cd.decode("utf-8").strip()
-    except UnicodeDecodeError as exc:
-        errors.append(f"{label}: commondir for {repo_name!r} is not valid UTF-8: {exc}")
-        return False
-    if not cd_line or _has_forbidden_path_chars(cd_line) or _has_control_chars(cd_line):
-        errors.append(
-            f"{label}: commondir path is invalid for {repo_name!r}"
-        )
-        return False
-    cd_p = Path(cd_line)
-    candidate_cd = cd_p if cd_p.is_absolute() else (resolved_gitdir / cd_p)
-    try:
-        resolved_cd = candidate_cd.resolve(strict=True)
-    except (FileNotFoundError, OSError, ValueError, RuntimeError) as exc:
-        errors.append(
-            f"{label}: cannot resolve gitdir commondir {cd_line!r} for {repo_name!r}: {exc}"
-        )
-        return False
-    if not resolved_cd.is_relative_to(git_root_resolved):
-        errors.append(
-            f"{label}: gitdir commondir {cd_line!r} escapes --git-root for {repo_name!r}"
-        )
-        return False
-    return True
 
 
 def _resolve_git_source(
@@ -1924,6 +2215,7 @@ def validate_record(
                     )
 
     dec = record.get("decision")
+    dec_dt: datetime | None = None
     if dec is not None:
         if not isinstance(dec, dict):
             errors.append("root.decision: must be null or a decision receipt object")
@@ -1990,6 +2282,11 @@ def validate_record(
     if adopt_dt is not None and out_dt is not None and out_dt < adopt_dt:
         errors.append(
             "outcome.observed_at: cannot predate adoption.observed_at"
+        )
+    if dec_dt is not None and adopt_dt is not None and adopt_dt < dec_dt:
+        warnings.append(
+            f"decision_after_adoption: adoption.observed_at ({record['adoption'].get('observed_at')!r}) "
+            f"predates decision.decided_at ({dec.get('decided_at')!r})"
         )
 
     # 7. Status changes & cross-version objection continuity
