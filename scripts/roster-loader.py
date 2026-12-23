@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lazy-loading agent roster resolver for interflux.
+"""Lazy-loading agent roster resolver for pollard.
 
 Reads only YAML frontmatter headers (stopping at the closing `---` line) and
 only for the agent category requested by the current mode/input type, avoiding
@@ -133,7 +133,7 @@ def load_roster_entries(
                 {
                     "name": name,
                     "category": resolved_cat,
-                    "subagent_type": f"interflux:{name}",
+                    "subagent_type": f"pollard:{name}",
                     "model": fm.get("model", ""),
                     "description": fm.get("description", ""),
                     "risk_short": short_risk_phrase(fm.get("risk_addressed", "")),
@@ -168,7 +168,7 @@ def load_single_agent(
                 else bucket
             )
             name = fm.get("name") or clean
-            subagent_type = f"interflux:{name}"
+            subagent_type = f"pollard:{name}"
             payload: dict[str, Any] = {
                 "name": name,
                 "category": resolved_cat,
@@ -341,7 +341,7 @@ def _format_markdown(entries: list[dict[str, Any]]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Lazy-loading agent roster resolver for interflux")
+    parser = argparse.ArgumentParser(description="Lazy-loading agent roster resolver for pollard")
     parser.add_argument("--mode", choices=("review", "research"), default="review")
     parser.add_argument("--input-type", default="code", help="code|diff|directory|document|text|research")
     parser.add_argument(

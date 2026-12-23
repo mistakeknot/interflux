@@ -1,4 +1,4 @@
-"""Tests for interflux skill structure."""
+"""Tests for pollard skill structure."""
 
 from pathlib import Path
 
@@ -62,7 +62,7 @@ def test_flux_research_skill_removed(skills_dir):
     assert not (skills_dir / "flux-research").exists(), (
         "flux-research/ skill directory should be removed — it was deprecated in v0.2.56 "
         "and scheduled for deletion in v0.2.61. Routing is now handled by commands/"
-        "flux-research.md forwarding to /interflux:flux-drive with mode=research."
+        "flux-research.md forwarding to /pollard:flux-drive with mode=research."
     )
 
 

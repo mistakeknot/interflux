@@ -90,14 +90,14 @@ if [[ -f "$DB_PATH" ]]; then
   # being swallowed into an empty result set that reads as "no data, use defaults".
   _ic_sql_err=$(mktemp)
   if INTERSTAT_DATA=$(sqlite3 -json "$DB_PATH" "
-    SELECT REPLACE(agent_name, 'interflux:', '') as agent_name,
+    SELECT REPLACE(REPLACE(agent_name, 'interflux:', ''), 'pollard:', '') as agent_name,
            CAST(ROUND(AVG(COALESCE(input_tokens,0) + COALESCE(output_tokens,0))) AS INTEGER) as est_billing,
            CAST(ROUND(AVG(total_tokens)) AS INTEGER) as est_tokens,
            COUNT(*) as sample_size
     FROM agent_runs
     WHERE (model = '${MODEL}' OR model IS NULL)
       AND total_tokens IS NOT NULL
-    GROUP BY REPLACE(agent_name, 'interflux:', '')
+    GROUP BY REPLACE(REPLACE(agent_name, 'interflux:', ''), 'pollard:', '')
     HAVING COUNT(*) >= 3
     ORDER BY agent_name;
   " 2>"$_ic_sql_err"); then

@@ -297,12 +297,12 @@ def test_prose_probes_use_guarded_agent_tools_without_nested_dispatch():
     worker = (ROOT / "agents" / "melange-worker.md").read_text()
     manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
 
-    assert "subagent_type: interflux:melange-worker" in probe
+    assert "subagent_type: pollard:melange-worker" in probe
     assert "must use Write to create" in probe
-    assert "interflux:flux-engine" not in probe
+    assert "pollard:flux-engine" not in probe
     assert "tools: Read, Grep, Glob, Write, Edit" in worker
     assert "./agents/melange-worker.md" in manifest["agents"]
-    assert "subagent_type: interflux:melange-worker" in seed
+    assert "subagent_type: pollard:melange-worker" in seed
     assert "flux-drive-style" not in seed
     assert "track-dispatch.md" not in seed
 

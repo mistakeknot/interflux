@@ -23,7 +23,7 @@ If target is empty, build a default:
 1. Read project root for README.md, build files, and CLAUDE.md
 2. Derive: `"Exploration of {PROJECT_ROOT basename}: {1-line project description}"`
 
-Derive `{slug}` from target (e.g., `interflux-architecture`, `garden-salon-design`).
+Derive `{slug}` from target (e.g., `pollard-architecture`, `garden-salon-design`).
 
 ---
 

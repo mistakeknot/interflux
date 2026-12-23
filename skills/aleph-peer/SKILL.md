@@ -56,4 +56,4 @@ Obtain an independent second opinion from a different AI provider family, synthe
 
 ## Legacy Compatibility
 
-Supersedes `interflux:interpeer-engine` and standalone `interpeer:interpeer`.
+Supersedes `pollard:interpeer-engine` and standalone `interpeer:interpeer`.

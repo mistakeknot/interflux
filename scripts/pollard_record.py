@@ -379,7 +379,7 @@ def _render_brief_markdown(
         f"- **Falsifier:** {_escape_md_line(falsifier)}\n\n"
         f"## Escalation & Review\n\n"
         f"- Post-decision receipt & `adoption -> outcome` tracker (`pollard/0.2` appendix in `record.json`; pre-decision deliberation uses cross-lab-audited interactive tradeoffs).\n"
-        f"- Escalate only on genuine contradiction or high stakes (`/interflux:interpeer` or `/interflux:dialectic`; multi-agent council remains parked until the 4-case Graduation Bar passes).\n"
+        f"- Escalate only on genuine contradiction or high stakes (`/pollard:interpeer` or `/pollard:dialectic`; multi-agent council remains parked until the 4-case Graduation Bar passes).\n"
         f"- Route consequential records to one independent cross-lab reader (`limits[]`, `falsifier`, pinned line checks) and close the loop with `record-adoption` / `record-outcome`.\n"
     )
 

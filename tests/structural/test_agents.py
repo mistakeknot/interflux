@@ -1,4 +1,4 @@
-"""Tests for interflux agent structure."""
+"""Tests for pollard agent structure."""
 
 from pathlib import Path
 

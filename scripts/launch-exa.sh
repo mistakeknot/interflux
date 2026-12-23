@@ -53,5 +53,5 @@ if command -v npx &>/dev/null; then
 fi
 
 echo "exa-mcp-server not found and npx unavailable — install Node.js, then: npm install -g exa-mcp-server" >&2
-echo "interflux will work without Exa but web search will be unavailable." >&2
+echo "pollard will work without Exa but web search will be unavailable." >&2
 exit 78

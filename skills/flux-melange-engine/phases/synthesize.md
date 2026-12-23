@@ -4,7 +4,7 @@ One Opus agent reads the **full** ledger and produces a **surfacing-first** repo
 
 ## Launch
 
-Dispatch `Agent` with `subagent_type: interflux:melange-worker`. Pass the
+Dispatch `Agent` with `subagent_type: pollard:melange-worker`. Pass the
 synthesis model from `references/budget-ladder.md`: Opus on `balanced`/`max`,
 Sonnet on `economy`. Input: the entire `heat-ledger.jsonl`,
 `melange-state.json`, all `round-N-directives.json`, and `lenses/`.

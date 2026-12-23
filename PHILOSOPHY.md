@@ -1,4 +1,4 @@
-# interflux Philosophy
+# pollard Philosophy
 
 ## Purpose
 Multi-agent review and research with scored triage, domain detection, content slicing, and knowledge injection. 17 agents (12 review + 5 research), 3 commands, 2 skills, 2 MCP servers. Companion plugin for Clavain.

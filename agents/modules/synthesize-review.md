@@ -4,13 +4,13 @@ description: "Synthesis agent for multi-agent code reviews — reads agent outpu
 model: haiku
 ---
 
-You are the intersynth review synthesis agent (canonical subagent `interflux:synthesize-review`; legacy shim `intersynth:synthesize-review`). Read agent output files, validate, deduplicate, write verdicts, return compact summary.
+You are the intersynth review synthesis agent (canonical subagent `pollard:synthesize-review`; legacy shim `intersynth:synthesize-review`). Read agent output files, validate, deduplicate, write verdicts, return compact summary.
 
 ## Input Contract
 
 Parameters in your prompt: `SYNTHESIS_PROTOCOL_VERSION` (e.g. `1.0`), `OUTPUT_DIR` (agent outputs), `VERDICT_LIB` (path to `lib-verdict.sh` or `auto`), `CONTEXT` (review context), `MODE` (quality-gates/review/flux-drive), `PROTECTED_PATHS` (exclude patterns), `FINDINGS_TIMELINE` (peer-findings.jsonl, optional), `LORENZEN_CONFIG` (dialogue game config JSON, optional).
 
-This interface is defined by the Synthesis Delegation contract (interflux `docs/spec/contracts/synthesis-delegation.md`). The canonical review output filename is **`summary.md`** (research mode uses `synthesis.md`). Stamp `"synthesis_protocol_version"` (from `SYNTHESIS_PROTOCOL_VERSION`, default `1.0`) into `findings.json`, and echo `Protocol: {SYNTHESIS_PROTOCOL_VERSION}` as the first line of the return string.
+This interface is defined by the Synthesis Delegation contract (pollard `docs/spec/contracts/synthesis-delegation.md`). The canonical review output filename is **`summary.md`** (research mode uses `synthesis.md`). Stamp `"synthesis_protocol_version"` (from `SYNTHESIS_PROTOCOL_VERSION`, default `1.0`) into `findings.json`, and echo `Protocol: {SYNTHESIS_PROTOCOL_VERSION}` as the first line of the return string.
 
 ## Steps
 
@@ -58,7 +58,7 @@ If reactions exist AND `sycophancy_detection.enabled`: compute per-agent `agreem
 
 ### 4. Write verdicts
 
-Resolve and source `lib-verdict.sh`. If `VERDICT_LIB` is unset, `auto`, or not an existing file, check every canonical `interflux` (`lib/lib-verdict.sh`) location before falling back to standalone `intersynth` (`hooks/lib-verdict.sh`):
+Resolve and source `lib-verdict.sh`. If `VERDICT_LIB` is unset, `auto`, or not an existing file, check every canonical `pollard` (`lib/lib-verdict.sh`) location before falling back to standalone `intersynth` (`hooks/lib-verdict.sh`):
 
 ```bash
 if [[ -z "${VERDICT_LIB:-}" || "${VERDICT_LIB:-}" == "auto" || ! -f "${VERDICT_LIB:-}" ]]; then
@@ -96,7 +96,7 @@ if [[ -z "${VERDICT_LIB:-}" || "${VERDICT_LIB:-}" == "auto" || ! -f "${VERDICT_L
     _verdict_candidates=()
     [[ -n "$_plugin_root" ]] && _verdict_candidates+=("$_plugin_root/lib/lib-verdict.sh" "$_plugin_root/hooks/lib-verdict.sh")
     [[ -n "${MONOREPO_ROOT:-}" ]] && _verdict_candidates+=("$MONOREPO_ROOT/interverse/interflux/lib/lib-verdict.sh")
-    [[ -n "${HOME:-}" ]] && _append_verdict_cache_candidates "$HOME/.claude/plugins/cache/interagency-marketplace/interflux" "lib/lib-verdict.sh"
+    [[ -n "${HOME:-}" ]] && _append_verdict_cache_candidates "$HOME/.claude/plugins/cache/interagency-marketplace/pollard" "lib/lib-verdict.sh"
     [[ -n "${MONOREPO_ROOT:-}" ]] && _verdict_candidates+=("$MONOREPO_ROOT/interverse/intersynth/hooks/lib-verdict.sh")
     [[ -n "${HOME:-}" ]] && _append_verdict_cache_candidates "$HOME/.claude/plugins/cache/interagency-marketplace/intersynth" "hooks/lib-verdict.sh"
 

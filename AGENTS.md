@@ -1,4 +1,4 @@
-# interflux — Development Guide
+# pollard — Development Guide
 
 Multi-agent review and research engine for Claude Code. Companion plugin for [Clavain](https://github.com/mistakeknot/Clavain).
 
@@ -12,7 +12,7 @@ Multi-agent review and research engine for Claude Code. Companion plugin for [Cl
 |------|-------|
 | Repo | `https://github.com/mistakeknot/interflux` |
 | Version | See `.claude-plugin/plugin.json` (currently 0.2.x) |
-| Namespace | `interflux:` |
+| Namespace | `pollard:` |
 | Manifest | `.claude-plugin/plugin.json` |
 | Components | 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 12 commands (incl. pollard), 15 skills (6 canonical aleph-* + pollard-brief + 8 legacy compatibility skills), 3 MCP servers (interdeep [opt-in], exa, openrouter-dispatch), 2 hooks |
 | Spec | flux-drive-spec 1.0.0 — 8 documents in `docs/spec/` |
@@ -41,7 +41,7 @@ Multi-agent review and research engine for Claude Code. Companion plugin for [Cl
 ## Architecture
 
 ```
-interflux/
+pollard/
 ├── agents/
 │   ├── review/              # 12 fd-* review agents (7 technical + 5 cognitive)
 │   │   ├── references/      # Supplemental material (concurrency-patterns.md)
@@ -182,13 +182,13 @@ Selection uses a query-type affinity table (onboarding, how-to, why-is-it, what-
 
 | Command | Description |
 |---------|-------------|
-| `/interflux:flux-drive` | Multi-agent document/code review (default mode=review) |
-| `/interflux:flux-research` | Multi-agent research — routes to flux-drive with mode=research |
-| `/interflux:flux-gen` | Generate project-specific review agents from detected domains or free-form prompts |
-| `/interflux:flux-explore` | Autonomous multi-round semantic space exploration |
-| `/interflux:flux-review` | Multi-track deep review — agents across adjacent → esoteric distance tiers |
-| `/interflux:flux-agent` | Agent lifecycle manager — index, backfill, stats, prune, promote, record |
-| `/interflux:fetch-findings` | Inspect shared findings from parallel reviews |
+| `/pollard:flux-drive` | Multi-agent document/code review (default mode=review) |
+| `/pollard:flux-research` | Multi-agent research — routes to flux-drive with mode=research |
+| `/pollard:flux-gen` | Generate project-specific review agents from detected domains or free-form prompts |
+| `/pollard:flux-explore` | Autonomous multi-round semantic space exploration |
+| `/pollard:flux-review` | Multi-track deep review — agents across adjacent → esoteric distance tiers |
+| `/pollard:flux-agent` | Agent lifecycle manager — index, backfill, stats, prune, promote, record |
+| `/pollard:fetch-findings` | Inspect shared findings from parallel reviews |
 
 ### flux-gen Modes
 
@@ -196,14 +196,14 @@ Selection uses a query-type affinity table (onboarding, how-to, why-is-it, what-
 - **Prompt mode**: LLM (Sonnet subagent) designs 3-5 task-specific agents, then deterministic rendering.
 - **Specs mode** (`--from-specs <path>`): Regenerate from saved specs without re-running LLM design.
 
-Generated agents are written to `.claude/agents/fd-*.md` with extended frontmatter (tier, domains, use_count, source_spec). Triage scoring adds tier bonus: +1.0 proven, +0.5 used, -1.0 stub. Use `/interflux:flux-agent stats` to see registry health.
+Generated agents are written to `.claude/agents/fd-*.md` with extended frontmatter (tier, domains, use_count, source_spec). Triage scoring adds tier bonus: +1.0 proven, +0.5 used, -1.0 stub. Use `/pollard:flux-agent stats` to see registry health.
 
 ## Skill: flux-drive
 
 Single unified skill registered in plugin.json. Two modes selected by invocation:
 
-- `/interflux:flux-drive` -> `MODE = review`
-- `/interflux:flux-research` -> `MODE = research`
+- `/pollard:flux-drive` -> `MODE = review`
+- `/pollard:flux-research` -> `MODE = research`
 
 ### Phase Protocol
 
@@ -268,7 +268,7 @@ Each domain profile (`config/flux-drive/domains/<name>.md`) contains:
 
 ## Knowledge Lifecycle
 
-Managed by the **interknow** plugin (not interflux). Key concepts:
+Managed by the **interknow** plugin (not pollard). Key concepts:
 
 - **Provenance tracking**: `independent` (re-discovered without prompting) vs `primed` (re-confirmed while in context)
 - **Temporal decay**: entries not independently confirmed in 10 reviews are archived
@@ -330,7 +330,7 @@ The hook is a no-op unless a routing input (`agent-roles.yaml`, an `agents/**/*.
 
 ## Protocol Specification
 
-Formal spec in `docs/spec/` (flux-drive-spec 1.0.0). Extracts the abstract protocol from the interflux reference implementation into standalone, framework-agnostic documents.
+Formal spec in `docs/spec/` (flux-drive-spec 1.0.0). Extracts the abstract protocol from the pollard reference implementation into standalone, framework-agnostic documents.
 
 Three conformance levels:
 - **Core**: 3-phase lifecycle, base scoring (0-4), staging, contracts, synthesis
@@ -353,7 +353,7 @@ Three conformance levels:
 
 ## Dual-Mode Architecture
 
-interflux supports standalone (marketplace) and integrated (Interverse ecosystem) operation via the interbase SDK.
+pollard supports standalone (marketplace) and integrated (Interverse ecosystem) operation via the interbase SDK.
 
 - **Standalone**: Stub falls back to no-ops. All review/research features work. No ecosystem features (phase tracking, nudges, sprint gates).
 - **Integrated**: `~/.intermod/interbase/interbase.sh` sourced. Session-start hook reports ecosystem status. Nudge protocol suggests missing companions.

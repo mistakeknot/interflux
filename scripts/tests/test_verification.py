@@ -1,6 +1,6 @@
 """Unit tests for scripts/_verification.py.
 
-Run from the interflux plugin root:
+Run from the pollard plugin root:
     python3 -m pytest scripts/tests/test_verification.py -v
 """
 from __future__ import annotations

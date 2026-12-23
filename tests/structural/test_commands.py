@@ -1,4 +1,4 @@
-"""Tests for interflux command structure."""
+"""Tests for pollard command structure."""
 
 from pathlib import Path
 

@@ -26,7 +26,7 @@ Conduct a comprehensive review of the codebase against agent-native architecture
 First, invoke the agent-native-architecture skill to understand all principles:
 
 ```
-/interflux:agent-native-architecture
+/pollard:agent-native-architecture
 ```
 
 *(Compatibility shim: `/intercraft:agent-native-architecture` remains valid while the standalone `intercraft` plugin is installed.)*

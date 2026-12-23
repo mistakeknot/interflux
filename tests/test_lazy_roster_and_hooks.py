@@ -162,7 +162,7 @@ def test_lazy_roster_code_review_loads_only_technical_frontmatter_headers() -> N
     )
     for e in entries:
         assert e["risk_short"] and e["risk_short"] != "—"
-        assert e["subagent_type"] == f"interflux:{e['name']}"
+        assert e["subagent_type"] == f"pollard:{e['name']}"
 
 
 def test_lazy_roster_document_and_research_modes_are_scoped() -> None:
@@ -178,13 +178,13 @@ def test_lazy_roster_document_and_research_modes_are_scoped() -> None:
     assert res_cats == ("research",)
     res_entries, _ = rl.load_roster_entries(res_cats)
     assert len(res_entries) == 5
-    assert all(e["subagent_type"] == f"interflux:{e['name']}" for e in res_entries)
+    assert all(e["subagent_type"] == f"pollard:{e['name']}" for e in res_entries)
 
 
 def test_lazy_single_agent_lookup_on_demand() -> None:
     rl = _load_roster_loader()
     header_only = rl.load_single_agent("fd-safety", frontmatter_only=True)
-    assert header_only["subagent_type"] == "interflux:fd-safety"
+    assert header_only["subagent_type"] == "pollard:fd-safety"
     assert header_only["risk_short"] == "Security and deployment harm"
     assert "content" not in header_only
     assert header_only["bytes_read"] < 800

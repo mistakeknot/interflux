@@ -1,6 +1,6 @@
-"""Interflux materialization adapter for the Linsenkasten resolver.
+"""Pollard materialization adapter for the Linsenkasten resolver.
 
-Resolution and reuse lineage belong to ``linsenkasten.resolve``. Interflux owns only
+Resolution and reuse lineage belong to ``linsenkasten.resolve``. Pollard owns only
 registry discovery and rendering a matched lens as a generated agent.
 """
 from __future__ import annotations
@@ -119,7 +119,7 @@ def _load_generate_agents() -> ModuleType:
         return _GENERATE_AGENTS_MODULE
 
     module_path = Path(__file__).with_name("generate-agents.py")
-    module_spec = importlib.util.spec_from_file_location("_interflux_generate_agents", module_path)
+    module_spec = importlib.util.spec_from_file_location("_pollard_generate_agents", module_path)
     if module_spec is None or module_spec.loader is None:
         raise RuntimeError(f"cannot import render_agent from {module_path}")
     module = importlib.util.module_from_spec(module_spec)

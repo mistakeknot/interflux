@@ -21,7 +21,7 @@ If no commits match `<bead_id>`, offer to trace from an explicit git diff range 
 
 ## Step 2: Resolve `INTERTRACE_ROOT` & Run Deterministic Tracers
 
-Resolve `INTERTRACE_ROOT` to the first directory containing all three libraries (`lib/trace-events.sh`, `lib/trace-contracts.sh`, `lib/trace-companion.sh`), checking `interflux` before any legacy `intertrace` fallback:
+Resolve `INTERTRACE_ROOT` to the first directory containing all three libraries (`lib/trace-events.sh`, `lib/trace-contracts.sh`, `lib/trace-companion.sh`), checking `pollard` before any legacy `intertrace` fallback:
 
 ```bash
 INTERTRACE_ROOT=""
@@ -57,7 +57,7 @@ _append_cache_candidates() {
 _intertrace_candidates=()
 [[ -n "$_plugin_root" ]] && _intertrace_candidates+=("$_plugin_root")
 [[ -n "${MONOREPO_ROOT:-}" ]] && _intertrace_candidates+=("$MONOREPO_ROOT/interverse/interflux")
-[[ -n "${HOME:-}" ]] && _append_cache_candidates "$HOME/.claude/plugins/cache/interagency-marketplace/interflux"
+[[ -n "${HOME:-}" ]] && _append_cache_candidates "$HOME/.claude/plugins/cache/interagency-marketplace/pollard"
 [[ -n "${MONOREPO_ROOT:-}" ]] && _intertrace_candidates+=("$MONOREPO_ROOT/interverse/intertrace")
 [[ -n "${HOME:-}" ]] && _append_cache_candidates "$HOME/.claude/plugins/cache/interagency-marketplace/intertrace"
 
@@ -95,4 +95,4 @@ Output: bead title/ID, files & commits traced, tracers executed, and grouped `P1
 
 ## Legacy Compatibility
 
-Supersedes `interflux:intertrace` and standalone `intertrace:intertrace`.
+Supersedes `pollard:intertrace` and standalone `intertrace:intertrace`.

@@ -29,7 +29,7 @@ Charter (Phase 0) resolves these exactly as for the prose path, then passes them
   "inputPath":  "docs/plans/example.md",
   "projectRoot": "/abs/path/to/project",
   "outputRoot": "/abs/.../docs/research/flux-melange/{SLUG}",
-  "pluginRoot": "/abs/path/to/interflux plugin (for scripts/generate-agents.py)",
+  "pluginRoot": "/abs/path/to/pollard plugin (for scripts/generate-agents.py)",
   "slug": "kebab-slug",
   "date": "YYYY-MM-DD",
   "goal": "resolved --goal text",

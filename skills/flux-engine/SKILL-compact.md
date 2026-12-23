@@ -13,15 +13,15 @@ the other frontier model. Ordinary lens pools retain their category safety floor
 quality modes, calibration, and routing overrides cannot lower the returned
 frontier requirement or erase reviewer independence. Dispatch the final reviewer
 through the packaged role wrapper unless the host can enforce model and effort.
-Keep actual model/effort and policy hash receipts. Standalone Interflux without
+Keep actual model/effort and policy hash receipts. Standalone Pollard without
 Clavain reports this reasoning contract as unsupported rather than asserting it
 is enforced. Existing blind-review, gauge, and publication gates still apply.
 
 
 ## Mode
 
-- Invoked via `/interflux:flux-drive` → `MODE = review`
-- Invoked via `/interflux:flux-research` → `MODE = research`
+- Invoked via `/pollard:flux-drive` → `MODE = review`
+- Invoked via `/pollard:flux-research` → `MODE = research`
 - Explicit `--mode=review|research` overrides
 - Default: `MODE = review`
 
@@ -70,12 +70,12 @@ A project can match multiple domains (e.g., a monorepo with CLIs, TUI tools, and
 
 ### Step 1.0.4: Generate Project Agents
 
-Always invoke `/interflux:flux-gen` to generate or refresh project-specific agents. Uses `--mode=skip-existing` by default (fast when agents already exist).
+Always invoke `/pollard:flux-gen` to generate or refresh project-specific agents. Uses `--mode=skip-existing` by default (fast when agents already exist).
 
 Derive the task from the input:
-- **File input:** `/interflux:flux-gen "Review of {INPUT_FILE}: {1-line summary from Step 1.0}"`
-- **Repo input:** `/interflux:flux-gen "Review of {PROJECT_ROOT basename}: {1-line project description from Step 1.0}"`
-- **Diff input:** `/interflux:flux-gen "Code review of {N}-file diff in {PROJECT_ROOT basename}: {languages/frameworks detected}"`
+- **File input:** `/pollard:flux-gen "Review of {INPUT_FILE}: {1-line summary from Step 1.0}"`
+- **Repo input:** `/pollard:flux-gen "Review of {PROJECT_ROOT basename}: {1-line project description from Step 1.0}"`
+- **Diff input:** `/pollard:flux-gen "Code review of {N}-file diff in {PROJECT_ROOT basename}: {languages/frameworks detected}"`
 
 If flux-gen fails or user cancels, proceed with core agents only (graceful degradation).
 
@@ -246,9 +246,9 @@ Options: Approve, Launch all (override budget), Edit selection, Cancel.
 
 Do **not** pre-load all agents or read full plugin agent `.md` bodies during triage. Load only the matching slice (or query `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/roster-loader.py" --mode <review|research> --input-type <code|diff|document>`):
 
-- **Code/diff review:** `references/agent-roster.md` (7 technical `interflux:fd-*` agents)
+- **Code/diff review:** `references/agent-roster.md` (7 technical `pollard:fd-*` agents)
 - **Document review (`.md`/`.txt`/inline `text`):** add `references/roster-cognitive.md` (5 cognitive agents; NEVER for code/diff)
-- **Research mode / Stage 1.5 escalation:** `references/roster-research.md` (5 `interflux:*` agents)
+- **Research mode / Stage 1.5 escalation:** `references/roster-research.md` (5 `pollard:*` agents)
 - **Cross-AI Oracle (only if available):** `references/roster-cross-ai.md`
 - **Project Agents:** `.claude/agents/.index.yaml` for triage; read `.claude/agents/fd-*.md` only after selection (`subagent_type: general-purpose`).
 

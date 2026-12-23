@@ -5,9 +5,9 @@ user_invocable: true
 argument-hint: "[receipt|adoption|outcome|decision|research|explore|review|dialectic|evaluate] <question, target, or record path>"
 ---
 
-# /interflux:pollard
+# /pollard:pollard
 
-Entry point for the two-stage `5C` Pollard workflow in `interflux` (post-decision receipt & `adoption -> outcome` tracker).
+Entry point for the two-stage `5C` Pollard workflow in `pollard` (post-decision receipt & `adoption -> outcome` tracker).
 
 ## Arguments
 
@@ -15,10 +15,10 @@ Entry point for the two-stage `5C` Pollard workflow in `interflux` (post-decisio
 
 ## Execution
 
-Load the `interflux:pollard-brief` (`skills/pollard-brief/SKILL.md`) skill and follow the two-stage `5C` posture:
+Load the `pollard:pollard-brief` (`skills/pollard-brief/SKILL.md`) skill and follow the two-stage `5C` posture:
 
-1. **Stage 1 — Pre-Decision Deliberation (Interactive Tradeoffs + Cross-Lab Audit):** Do **not** spend tokens authoring heavy upfront pre-decision `pollard/0.2` memos. Walk assumptions and tradeoffs interactively with the decision owner and audit consequential calls with **one independent cross-lab reader** (`limits[]`, `experiment.falsifier`, unchecked facts, pinned `@L...` citations). Escalate within budget only on genuine contradiction or high stakes to `/interflux:interpeer` (`interflux:interpeer-engine`) or `/interflux:dialectic`; **multi-agent council remains PARKED** behind the 4-case **Graduation Bar** (`>= 4` unseen cases, independent readers, median review time `<= +10%`, no higher spend).
-2. **Stage 2 — Post-Decision Receipt Capture (1-Step Primary `/interflux:pollard` Workflow):** Once a decision is ratified, capture `brief.md` + compact `pollard/0.2` `record.json` (~40–80 lines) in one command using `scripts/pollard_record.py init --decision-status ... --decision-receipt-id ... --decision-authority ...` (or `--decided-by ...`) with at least one pinned external source (`--git-source` / `--source-git` or `--source-file`, appending `#Lstart-Lend` for `direct_observation`) and automatic fail-closed validation via `scripts/pollard_validate.py`. Never hand-author raw JSON from scratch. (Omit `--decision-*` flags on `init` only when an explicit pre-decision `decision: null` draft is wanted.)
+1. **Stage 1 — Pre-Decision Deliberation (Interactive Tradeoffs + Cross-Lab Audit):** Do **not** spend tokens authoring heavy upfront pre-decision `pollard/0.2` memos. Walk assumptions and tradeoffs interactively with the decision owner and audit consequential calls with **one independent cross-lab reader** (`limits[]`, `experiment.falsifier`, unchecked facts, pinned `@L...` citations). Escalate within budget only on genuine contradiction or high stakes to `/pollard:interpeer` (`pollard:interpeer-engine`) or `/pollard:dialectic`; **multi-agent council remains PARKED** behind the 4-case **Graduation Bar** (`>= 4` unseen cases, independent readers, median review time `<= +10%`, no higher spend).
+2. **Stage 2 — Post-Decision Receipt Capture (1-Step Primary `/pollard:pollard` Workflow):** Once a decision is ratified, capture `brief.md` + compact `pollard/0.2` `record.json` (~40–80 lines) in one command using `scripts/pollard_record.py init --decision-status ... --decision-receipt-id ... --decision-authority ...` (or `--decided-by ...`) with at least one pinned external source (`--git-source` / `--source-git` or `--source-file`, appending `#Lstart-Lend` for `direct_observation`) and automatic fail-closed validation via `scripts/pollard_validate.py`. Never hand-author raw JSON from scratch. (Omit `--decision-*` flags on `init` only when an explicit pre-decision `decision: null` draft is wanted.)
 3. **Track `adoption -> outcome` Through Observation Windows:** Keep `adoption` and `outcome` at `"UNKNOWN"` until verified `Citadel`/Beads/`Autarch` receipts exist and observation windows close. Close the loop atomically with `scripts/pollard_record.py record-adoption` once shipped and `record-outcome` paired with verified `Alephspect` feedback (`scripts/pollard_outcome_collect.py` / `docs/spec/contracts/pollard-skaffen-feedback-0.1.md`), using `record-decision` / `revise` whenever updating pre-decision records or superseding receipts.
 
 ## Quick Examples

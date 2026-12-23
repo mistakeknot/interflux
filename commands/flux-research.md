@@ -7,4 +7,4 @@ argument-hint: "[research question]"
 disable-model-invocation: true
 ---
 
-Use the `interflux:flux-engine` skill with `mode=research` to research the question specified by the user. Pass the research question as context.
+Use the `pollard:flux-engine` skill with `mode=research` to research the question specified by the user. Pass the research question as context.

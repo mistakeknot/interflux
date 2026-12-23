@@ -136,7 +136,7 @@ roles:
 
   generated-fd-reviewer:
     description: |
-      Auto-generated fd-* reviewer agents created by interflux flux-drive.
+      Auto-generated fd-* reviewer agents created by pollard flux-drive.
       Reviewer-class by convention. Enumerated set is what's been observed in
       historical workload (interstat metrics.db); future generated agents will
       need explicit additions here OR a parser extension to support pattern-based
@@ -211,8 +211,8 @@ roles:
     agents:
       - data-migration-expert  # clavain: validates migrations (author chose host-default)
       - ui-polish              # clavain: iterative UI refinement
-      - fluxbench-discover     # interflux: weekly cron-style discovery agent
-      - melange-worker         # interflux: inherits caller model; file tools are restricted
+      - fluxbench-discover     # pollard: weekly cron-style discovery agent
+      - melange-worker         # pollard: inherits caller model; file tools are restricted
 
 # Experiment tracking — which experiments have been run and their status.
 # Updated by experiment execution scripts, read by framework_score.py.

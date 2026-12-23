@@ -5,7 +5,7 @@
 # Override per-project:    {PROJECT_ROOT}/.claude/flux-melange.yaml
 # Override per-invocation:  /flux-melange path --goal="..." --weights=X --budget=N ...
 #
-# flux-melange is the apex of the interflux escalation ladder. Unlike
+# flux-melange is the apex of the pollard escalation ladder. Unlike
 # flux-review (open-loop: triage tracks once, fan out blind, synthesize),
 # it threads one scored HEAT LEDGER between adaptive rounds — each round's
 # targeting is computed from the previous round's findings. Tune the loop

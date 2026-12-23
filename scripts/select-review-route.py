@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Resolve Interflux reviewer profiles without duplicating routing in a shell."""
+"""Resolve Pollard reviewer profiles without duplicating routing in a shell."""
 
 from __future__ import annotations
 

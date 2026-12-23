@@ -1,4 +1,4 @@
-# interflux scripts/ — Conventions
+# pollard scripts/ — Conventions
 
 Reference card for shell + Python utilities under `scripts/`. Establishes canonical names and patterns so cross-script edits stay coherent.
 

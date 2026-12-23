@@ -18,7 +18,7 @@ the other frontier model. Ordinary lens pools retain their category safety floor
 quality modes, calibration, and routing overrides cannot lower the returned
 frontier requirement or erase reviewer independence. Dispatch the final reviewer
 through the packaged role wrapper unless the host can enforce model and effort.
-Keep actual model/effort and policy hash receipts. Standalone Interflux without
+Keep actual model/effort and policy hash receipts. Standalone Pollard without
 Clavain reports this reasoning contract as unsupported rather than asserting it
 is enforced. Existing blind-review, gauge, and publication gates still apply.
 

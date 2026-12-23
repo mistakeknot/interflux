@@ -88,7 +88,7 @@ def test_hermes_falls_back_to_cli_default_without_a_provider_cache():
         pytest.skip("hermes not installed; resolver short-circuits before the cache read")
     script = textwrap.dedent(
         f"""
-        export HOME=/tmp/interflux-no-such-home-$$
+        export HOME=/tmp/pollard-no-such-home-$$
         source <(sed -n '/^resolve_hermes/,/^}}/p' "{DETECT}")
         resolve_hermes
         """

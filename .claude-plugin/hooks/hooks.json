@@ -1,5 +1,5 @@
 {
-  "description": "interflux plugin hooks — compact drift detection",
+  "description": "pollard plugin hooks — compact drift detection",
   "hooks": {
     "PostToolUse": [
       {

@@ -16,7 +16,7 @@ the other frontier model. Ordinary lens pools retain their category safety floor
 quality modes, calibration, and routing overrides cannot lower the returned
 frontier requirement or erase reviewer independence. Dispatch the final reviewer
 through the packaged role wrapper unless the host can enforce model and effort.
-Keep actual model/effort and policy hash receipts. Standalone Interflux without
+Keep actual model/effort and policy hash receipts. Standalone Pollard without
 Clavain reports this reasoning contract as unsupported rather than asserting it
 is enforced. Existing blind-review, gauge, and publication gates still apply.
 
@@ -27,8 +27,8 @@ is enforced. Existing blind-review, gauge, and publication gates still apply.
 
 | Invocation | Mode |
 |---|---|
-| `/interflux:flux-drive` | `review` (default) |
-| `/interflux:flux-research` | `research` |
+| `/pollard:flux-drive` | `review` (default) |
+| `/pollard:flux-research` | `research` |
 | `--mode=review\|research` | explicit override |
 
 **Triage in 5 steps (review mode):** (1) classify project domains (Step 1.0.1);
@@ -70,8 +70,8 @@ Follow each phase in order. Do NOT skip phases.
 
 Determine the mode from the user's invocation:
 
-- If invoked via `/interflux:flux-drive` → `MODE = review`
-- If invoked via `/interflux:flux-research` → `MODE = research`
+- If invoked via `/pollard:flux-drive` → `MODE = review`
+- If invoked via `/pollard:flux-research` → `MODE = research`
 - If the user explicitly passes `--mode=research` or `--mode=review` → use that
 - Default: `MODE = review`
 
@@ -162,7 +162,7 @@ Output: `Project domains: [comma-separated from: game-simulation, web-api, ml-pi
 
 ### Step 1.0.4: Generate Project Agents
 
-`/interflux:flux-gen "Review of {INPUT}: {1-line summary}"` — skip-existing mode (fast when agents exist). If fails, proceed with core agents only.
+`/pollard:flux-gen "Review of {INPUT}: {1-line summary}"` — skip-existing mode (fast when agents exist). If fails, proceed with core agents only.
 
 ### Step 1.1: Analyze the Input
 
@@ -219,7 +219,7 @@ Read `.claude/routing-overrides.json` if it exists. Schema is defined in [routin
 **Schema-version check (fail-open):** Before reading entries, check the top-level `version` field. If absent OR not equal to `1`, emit a one-line warning to stderr and treat the file as empty:
 
 ```
-routing-overrides: unsupported schema version <v> (interflux supports: 1). Ignoring.
+routing-overrides: unsupported schema version <v> (pollard supports: 1). Ignoring.
 ```
 
 This protects against silent breakage when interspect ships a schema-incompatible writer.
@@ -257,7 +257,7 @@ final_score = base_score(0-3) + domain_boost(0-2) + project_bonus(0-1) + domain_
 - domain_boost: +2 if agent has injection criteria in detected domain profile
 - project_bonus: +1 if CLAUDE.md/AGENTS.md exist (Plugin) or always (Project Agent)
 - domain_agent: +1 for flux-gen agents matching detected domain
-- tier_bonus: Read from `.claude/agents/.index.yaml` (cache). +1.0 if tier=proven, +0.5 if tier=used, +0 if tier=generated, -1.0 if tier=stub AND use_count=0 AND lines≤80. If index is missing, tier_bonus=0 (don't fail). Rebuild with `/interflux:flux-agent index`.
+- tier_bonus: Read from `.claude/agents/.index.yaml` (cache). +1.0 if tier=proven, +0.5 if tier=used, +0 if tier=generated, -1.0 if tier=stub AND use_count=0 AND lines≤80. If index is missing, tier_bonus=0 (don't fail). Rebuild with `/pollard:flux-agent index`.
 - **quality_signal_adjust**: Read from `.clavain/interspect/routing-calibration.json` if it exists. For each candidate agent, look up `agents.<name>.weighted_hit_rate` (fall back to `hit_rate`) and `agents.<name>.evidence_sessions`.
   - Cold start (`evidence_sessions < 5` OR agent not in calibration): `+0` (no adjust). Never skip on insufficient data.
   - Underperforming (`hit_rate < 0.4`): `-1` (effectively excludes the agent — combines with `tier_bonus -1` for repeated agents to push final_score below the selection floor). Emit a one-line note in the triage table: `[skipped: interspect hit_rate <X.XX> < 0.40]`.
@@ -266,7 +266,7 @@ final_score = base_score(0-3) + domain_boost(0-2) + project_bonus(0-1) + domain_
   - **Fail-open paths** (always emit a one-line stderr warning, never block triage):
     - calibration file missing → `quality_signal_adjust = 0` for all agents, no warning (normal early state)
     - calibration file unreadable / invalid JSON → `quality_signal_adjust = 0`, warning `interspect calibration unreadable; skipping quality adjust`
-    - schema_version mismatch (current expects 2) → `quality_signal_adjust = 0`, warning `interspect calibration schema v<X>; interflux expects 2. Skipping quality adjust.`
+    - schema_version mismatch (current expects 2) → `quality_signal_adjust = 0`, warning `interspect calibration schema v<X>; pollard expects 2. Skipping quality adjust.`
 - Selection: base >= 3 always included, >= 2 if slots remain, >= 1 only for thin sections
 - Deduplication: exact name match → prefer Project Agent. Partial overlap → keep both.
 
@@ -377,8 +377,8 @@ If Oracle participated, read `phases/cross-ai.md` now.
 - `interpeer` — lightweight cross-AI second opinion
 
 **Called by:**
-- `/interflux:flux-drive` command (mode=review)
-- `/interflux:flux-research` command (mode=research)
+- `/pollard:flux-drive` command (mode=review)
+- `/pollard:flux-research` command (mode=research)
 
 **See also:**
 - `interpeer/references/oracle-reference.md` — Oracle CLI reference

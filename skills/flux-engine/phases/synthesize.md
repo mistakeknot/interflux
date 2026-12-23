@@ -386,7 +386,7 @@ for agent_file in "${OUTPUT_DIR}"/*."${FLUX_RUN_UUID}".md; do
     total_tokens=$(echo "$token_json" | python3 -c "import sys,json; print(json.load(sys.stdin).get('total',0))")
 
     sqlite3 "${INTERSTAT_DB:-$HOME/.claude/interstat/metrics.db}" \
-        "UPDATE agent_runs SET total_tokens=$total_tokens, input_tokens=$input_tokens, output_tokens=$output_tokens WHERE agent_name='interflux:$agent_name' AND total_tokens IS NULL ORDER BY created_at DESC LIMIT 1;" 2>/dev/null || true
+        "UPDATE agent_runs SET total_tokens=$total_tokens, input_tokens=$input_tokens, output_tokens=$output_tokens WHERE agent_name='pollard:$agent_name' AND total_tokens IS NULL ORDER BY created_at DESC LIMIT 1;" 2>/dev/null || true
 done
 ```
 
@@ -495,7 +495,7 @@ See `phases/slicing.md` → Slicing Report Template for the full table format an
 
 **After the report**, suggest next steps based on the verdict:
 - **risky**: "Consider addressing P0 findings before proceeding. Run `/clavain:resolve` to auto-fix."
-- **needs-changes**: "Review P1 findings. Run `/interflux:flux-drive` again after changes to verify."
+- **needs-changes**: "Review P1 findings. Run `/pollard:flux-drive` again after changes to verify."
 - **safe**: "No blocking issues found. Individual reports available for detailed review."
 
 ### Step 3.6: Create Beads from Findings [review only]

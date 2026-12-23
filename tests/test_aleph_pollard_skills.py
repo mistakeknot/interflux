@@ -19,7 +19,7 @@ ALEPH_SPECS = {
         "max_bytes": 8192,
         "compact_max_bytes": 2048,
         "supersedes": ("flux-engine", "flux-review-engine", "flux-melange-engine"),
-        "required_tokens": ("--phase=<phase>", "interflux:melange-worker", ".run-{UUID}.lock", "reaction.md", "expansion.md"),
+        "required_tokens": ("--phase=<phase>", "pollard:melange-worker", ".run-{UUID}.lock", "reaction.md", "expansion.md"),
     },
     "aleph-peer": {
         "max_bytes": 6144,
@@ -40,10 +40,10 @@ ALEPH_SPECS = {
         "compact_max_bytes": 2048,
         "supersedes": ("deep-research",),
         "required_tokens": (
-            "interflux:research-planner",
-            "interflux:source-evaluator",
-            "interflux:report-compiler",
-            "interflux:synthesize-research",
+            "pollard:research-planner",
+            "pollard:source-evaluator",
+            "pollard:report-compiler",
+            "pollard:synthesize-research",
             "INTERDEEP_ALLOW_MCP=1",
             "web_search_exa",
             "export.arxiv.org/api/query",

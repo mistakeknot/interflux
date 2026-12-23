@@ -46,4 +46,4 @@ Resolve an **absolute** output directory (`dialectics/<slug>/`, kebab-case ≤40
 
 ## Legacy Compatibility
 
-Supersedes `interflux:dialectic` and standalone `intermonk:dialectic`.
+Supersedes `pollard:dialectic` and standalone `intermonk:dialectic`.

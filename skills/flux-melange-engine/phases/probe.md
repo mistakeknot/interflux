@@ -18,7 +18,7 @@ Launch all probes for the round in parallel (`run_in_background: true`), respect
 
 Create each output dir with `mkdir -p` in the orchestrator before dispatch.
 Dispatch each reviewer directly as `Agent` with
-`subagent_type: interflux:melange-worker`; this agent can read source and use
+`subagent_type: pollard:melange-worker`; this agent can read source and use
 guarded Write/Edit tools, but has no shell, skill, or external-runtime tools.
 Pass the probe model from `references/budget-ladder.md` on each Agent call.
 Do not nest a review skill inside the probe. Read the selected lens record or

@@ -46,4 +46,4 @@ Identify the user's design question, load **only** the matching reference(s) bel
 
 ## Legacy Compatibility
 
-Supersedes `interflux:agent-native-architecture` and standalone `intercraft:agent-native-architecture`.
+Supersedes `pollard:agent-native-architecture` and standalone `intercraft:agent-native-architecture`.

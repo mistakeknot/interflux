@@ -31,7 +31,7 @@ Cap at 2–4 directives total. Assign `budget_weight`s summing to ≤ 1.0, biase
 - **FUSE** builds a synthetic fused-lens spec from the two parents' lens records (`references/fusion.md` § charter), saved with Write to `OUTPUT_ROOT/lens-specs/fusion-{round}-{k}.json`. The main orchestrator may call `interlens combine_lenses` to seed the hybrid when available.
 - **STEER-WIDE** designs a new distant/esoteric lens from a domain maximally distant from `coverage.regions`/`tiers_used`, goal-biased, and saves it with Write to `OUTPUT_ROOT/lens-specs/wide-{round}-{k}.json`.
 
-Use `subagent_type: interflux:melange-worker` for lens design, with the fused
+Use `subagent_type: pollard:melange-worker` for lens design, with the fused
 design model from `references/budget-ladder.md`. The worker writes only the
 spec JSON. The **orchestrator** then runs the exact
 `generate-agents.py --from-specs ... --mode=skip-existing --registry=off --json`

@@ -74,14 +74,14 @@ last_enrichment: "2026-02-15T00:00:00Z"
 capability_vocabulary: []
 agents:
   fd-safety:
-    source: interflux
+    source: pollard
     category: review
     description: "Safety reviewer"
     capabilities: []
     roles: [fd-safety]
     runtime:
       mode: subagent
-      subagent_type: "interflux:fd-safety"
+      subagent_type: "pollard:fd-safety"
     models:
       preferred: sonnet
       supported: [sonnet, opus]

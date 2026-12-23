@@ -222,7 +222,7 @@ For each active track, launch an Agent tool with the appropriate model. Use this
 ```
 Run a flux-drive review of {INPUT_PATH}.
 
-Use the `interflux:flux-engine` skill on {INPUT_PATH} with
+Use the `pollard:flux-engine` skill on {INPUT_PATH} with
 `--output-dir {PROJECT_ROOT}/docs/research/flux-review/{SLUG}/track-{track_letter}`.
 The explicit --output-dir is REQUIRED: all tracks review the same INPUT_PATH, so
 without it every track would resolve to the same content-addressed directory and

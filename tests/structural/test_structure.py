@@ -27,4 +27,4 @@ class TestStructure(StructuralTests):
     """Structural tests -- inherits shared base, adds plugin-specific checks."""
 
     def test_plugin_name(self, plugin_json):
-        assert plugin_json["name"] == "interflux"
+        assert plugin_json["name"] == "pollard"

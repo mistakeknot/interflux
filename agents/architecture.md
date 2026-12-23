@@ -1,7 +1,7 @@
 # Architecture
 
 ```
-interflux/
+pollard/
 ├── agents/review/       # 12 fd-* review agents (7 technical + 5 cognitive)
 ├── agents/research/     # 5 research agents (best-practices, framework-docs, git-history, learnings, repo-research)
 ├── commands/            # 4 commands: flux-drive, flux-research, flux-gen, fetch-findings
