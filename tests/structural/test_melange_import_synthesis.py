@@ -336,9 +336,28 @@ def changed_paths() -> set[str]:
     return {n.strip() for n in names if n.strip()}
 
 
+# The plugin was renamed from interflux to pollard, so frozen files must call the
+# worker by its new name. Any other difference still counts as a change.
+FORMER_WORKER = "interflux:melange-worker"
+WORKER = "pollard:melange-worker"
+
+
+def only_worker_renamed(path: str) -> bool:
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, timeout=60)
+
+    base = git("merge-base", "HEAD", "main").stdout.decode().strip()
+    before = git("show", f"{base}:{path}")
+    now = ROOT / path
+    if not base or before.returncode != 0 or not now.is_file():
+        return False
+    return before.stdout.replace(FORMER_WORKER.encode(), WORKER.encode()) == now.read_bytes()
+
+
 @pytest.mark.parametrize("protected", PROTECTED_UNCHANGED)
 def test_protected_paths_are_unchanged(protected):
     touched = [p for p in changed_paths() if p == protected or (protected.endswith("/") and p.startswith(protected))]
+    touched = [p for p in touched if not only_worker_renamed(p)]
     assert not touched, touched
 
 
