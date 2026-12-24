@@ -7,7 +7,7 @@ argument-hint: "<path, dir, or inline text> [--goal=\"...\"] [--weights=balanced
 disable-model-invocation: true
 ---
 
-Use the `interflux:flux-melange-engine` skill to run a goal-seeking, multi-round deep review of the target. Pass `$ARGUMENTS` through verbatim. The skill owns charter parsing, the seed round, the heat-ledger control loop (assay → retarget → probe → verify → score → loop gate), runtime lens fusion, and the surfacing-first synthesis.
+Use the `pollard:flux-melange-engine` skill to run a goal-seeking, multi-round deep review of the target. Pass `$ARGUMENTS` through verbatim. The skill owns charter parsing, the seed round, the heat-ledger control loop (assay → retarget → probe → verify → score → loop gate), runtime lens fusion, and the surfacing-first synthesis.
 
 Peer mirrors (`--peers=auto` or an explicit runtime list) are temporarily disabled.
 Their external CLIs can write findings without the before-disk redaction guard, so
@@ -26,6 +26,6 @@ python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/import-melange-review.py" --run-dir <r
 
 Advisory format contract for whoever configures the reviewer dispatch: Write each finding as `### P1: Title` or `- P1: Title`, using P0–P3, without emphasis, embedded IDs or severity tables. Cite a real `path:line` or `path:start-end` when known; do not invent one. Use continuation prose for evidence. Omit zero-count breakdown bullets. If supplying FINDINGS, make its counts exact. End after a blank line with exactly VERDICT: PASS, VERDICT: PASS WITH NOTES, or VERDICT: FAIL. Include no fences or HTML comments.
 
-`flux-melange` is the apex of the interflux escalation ladder — `flux-drive` (single triaged pool) → `flux-review` (fixed N tracks at static semantic distances, blind fan-out, convergence synthesis) → `flux-explore` (autonomous rounds, but monotonically *further out*) → **`flux-melange`** (a *closed loop*: each round's targeting is a function of what the previous round found, lenses *combine* instead of only aggregating, and findings rank on Novelty/Risk/Taste, not severity alone). See `docs/guide-choosing-flux-command.md` for when to reach for which.
+`flux-melange` is the apex of the pollard escalation ladder — `flux-drive` (single triaged pool) → `flux-review` (fixed N tracks at static semantic distances, blind fan-out, convergence synthesis) → `flux-explore` (autonomous rounds, but monotonically *further out*) → **`flux-melange`** (a *closed loop*: each round's targeting is a function of what the previous round found, lenses *combine* instead of only aggregating, and findings rank on Novelty/Risk/Taste, not severity alone). See `docs/guide-choosing-flux-command.md` for when to reach for which.
 
-Note: the underlying skill is named `flux-melange-engine` (not `flux-melange`) to avoid command-shadowing — the command and skill would otherwise both resolve to `interflux:flux-melange` and the command would shadow the skill at invocation time. Same pattern as `/flux-drive` → `interflux:flux-engine` and `/flux-review` → `interflux:flux-review-engine`.
+Note: the underlying skill is named `flux-melange-engine` (not `flux-melange`) to avoid command-shadowing — the command and skill would otherwise both resolve to `pollard:flux-melange` and the command would shadow the skill at invocation time. Same pattern as `/flux-drive` → `pollard:flux-engine` and `/flux-review` → `pollard:flux-review-engine`.

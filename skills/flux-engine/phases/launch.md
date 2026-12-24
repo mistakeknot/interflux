@@ -315,7 +315,7 @@ selected=$(echo "$challenger_json" | jq -r '.selected // empty' 2>/dev/null)
    - If `prompt_content_policy: full_document`, use full content (same as shadowed agent)
 4. Dispatch via the **openrouter-dispatch MCP server** (NOT the Agent tool — the challenger runs on a non-Claude model):
    ```
-   Call MCP tool: mcp__plugin_interflux_openrouter-dispatch__review_with_model
+   Call MCP tool: mcp__plugin_pollard_openrouter-dispatch__review_with_model
      model_id: <selected model's OpenRouter ID>
      system_prompt: <shadowed agent's system prompt>
      prompt: <review content>
@@ -355,8 +355,8 @@ safe_research=$(printf '%s' "$research_result" \
 - Include the agent file's full content as the system prompt
 - Set `run_in_background: true`
 
-**Plugin Agents (interflux)**:
-- Use the native `subagent_type` from the roster (e.g., `interflux:fd-architecture`)
+**Plugin Agents (pollard)**:
+- Use the native `subagent_type` from the roster (e.g., `pollard:fd-architecture`)
 - Set `run_in_background: true`
 
 **Cross-AI (Oracle)**:

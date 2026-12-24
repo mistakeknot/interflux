@@ -5,11 +5,11 @@ user_invocable: true
 argument-hint: "<research query>"
 ---
 
-# /interflux:deep-research
+# /pollard:deep-research
 
 Orchestrate a deep research session: decompose a query, search multiple sources, extract and evaluate content, synthesize findings, and persist the result.
 
-*(Compatibility shim: `/interdeep:deep-research`, `interdeep:*` agents, and `mcp__plugin_interdeep_interdeep__*` MCP tools remain active while the standalone `interdeep` plugin is installed. Canonical `interflux` extraction MCP tools are opt-in via `INTERDEEP_ALLOW_MCP=1` under `mcp__plugin_interflux_interdeep__*`.)*
+*(Compatibility shim: `/interdeep:deep-research`, `interdeep:*` agents, and `mcp__plugin_interdeep_interdeep__*` MCP tools remain active while the standalone `interdeep` plugin is installed. Canonical `pollard` extraction MCP tools are opt-in via `INTERDEEP_ALLOW_MCP=1` under `mcp__plugin_pollard_interdeep__*`.)*
 
 ## Protocol
 
@@ -17,7 +17,7 @@ Execute these five phases in order. Adapt depth based on the mode (see Depth Mod
 
 ### Phase 1: Orient
 
-1. Use the **research-planner** agent (`interflux:research-planner`; legacy shim: `interdeep:research-planner`) to decompose the query into sub-queries with source routing.
+1. Use the **research-planner** agent (`pollard:research-planner`; legacy shim: `interdeep:research-planner`) to decompose the query into sub-queries with source routing.
 2. Review the planner output: `query_type`, `sub_queries` (each with `query`, `sources`, `priority`), `depth_recommendation`, `rationale`.
 3. If the user did not specify a depth mode, use the planner's `depth_recommendation`.
 
@@ -25,7 +25,7 @@ Execute these five phases in order. Adapt depth based on the mode (see Depth Mod
 
 For each sub-query, dispatch searches to the routed sources:
 
-- **Web search** — call `web_search_exa` (`interflux`'s `exa` MCP server), falling back to built-in `WebSearch` when `EXA_API_KEY` is not configured:
+- **Web search** — call `web_search_exa` (`pollard`'s `exa` MCP server), falling back to built-in `WebSearch` when `EXA_API_KEY` is not configured:
   ```
   mcp tool: web_search_exa
   args: { "query": "<sub_query>", "numResults": 10 }
@@ -37,7 +37,7 @@ Collect URLs and snippets from all search results.
 
 ### Phase 3: Extract
 
-For each URL returned in Phase 2 (using canonical `mcp__plugin_interflux_interdeep__*` when `INTERDEEP_ALLOW_MCP=1` is enabled, or legacy `mcp__plugin_interdeep_interdeep__*` while the standalone `interdeep` plugin is installed):
+For each URL returned in Phase 2 (using canonical `mcp__plugin_pollard_interdeep__*` when `INTERDEEP_ALLOW_MCP=1` is enabled, or legacy `mcp__plugin_interdeep_interdeep__*` while the standalone `interdeep` plugin is installed):
 
 1. Call `extract_content` (`interdeep` MCP tool) for single URLs:
    ```
@@ -49,15 +49,15 @@ For each URL returned in Phase 2 (using canonical `mcp__plugin_interflux_interde
    mcp tool: extract_batch
    args: { "urls": ["<url1>", "<url2>", ...], "max_concurrent": 5 }
    ```
-3. Use the **source-evaluator** agent (`interflux:source-evaluator`; legacy shim: `interdeep:source-evaluator`) on each extraction result to score relevance and credibility.
+3. Use the **source-evaluator** agent (`pollard:source-evaluator`; legacy shim: `interdeep:source-evaluator`) on each extraction result to score relevance and credibility.
 4. Filter to sources where `include_in_report` is true.
 
-If neither `interflux`'s opt-in `interdeep` MCP server (`INTERDEEP_ALLOW_MCP=1`) nor standalone `interdeep` is active, degrade gracefully using built-in host retrieval or search snippets and note the extraction limitation in Methodology.
+If neither `pollard`'s opt-in `interdeep` MCP server (`INTERDEEP_ALLOW_MCP=1`) nor standalone `interdeep` is active, degrade gracefully using built-in host retrieval or search snippets and note the extraction limitation in Methodology.
 
 ### Phase 4: Synthesize
 
 1. If gaps or contradictions remain in `deep` mode, run one targeted gap-closing search pass.
-2. Pass evaluated findings to the **report-compiler** agent (`interflux:report-compiler`; legacy shim: `interdeep:report-compiler`).
+2. Pass evaluated findings to the **report-compiler** agent (`pollard:report-compiler`; legacy shim: `interdeep:report-compiler`).
 3. Alternatively, call `compile_report` (`interdeep` MCP tool) for a structured markdown report:
    ```
    mcp tool: compile_report
@@ -68,7 +68,7 @@ If neither `interflux`'s opt-in `interdeep` MCP server (`INTERDEEP_ALLOW_MCP=1`)
      "sources": [...]
    }
    ```
-4. For additional multi-agent synthesis passes, invoke `interflux:synthesize-research` (legacy shim: `intersynth:synthesize-research`).
+4. For additional multi-agent synthesis passes, invoke `pollard:synthesize-research` (legacy shim: `intersynth:synthesize-research`).
 
 ### Phase 5: Persist
 
@@ -103,9 +103,9 @@ Default: `balanced` unless the planner recommends otherwise.
 
 | Plugin / Module | Role | Required? |
 |-----------------|------|-----------|
-| interflux/interdeep MCP | Content extraction & report compilation (`INTERDEEP_ALLOW_MCP=1`, or legacy `interdeep` shim) | optional |
-| interflux/intersynth agents | Synthesis passes (`interflux:synthesize-research`, or legacy `intersynth` shim) | optional |
-| interflux/exa | Web and academic search via `web_search_exa` (falls back to `WebSearch`) | optional |
+| pollard/interdeep MCP | Content extraction & report compilation (`INTERDEEP_ALLOW_MCP=1`, or legacy `interdeep` shim) | optional |
+| pollard/intersynth agents | Synthesis passes (`pollard:synthesize-research`, or legacy `intersynth` shim) | optional |
+| pollard/exa | Web and academic search via `web_search_exa` (falls back to `WebSearch`) | optional |
 | context7 | Official library and framework documentation | optional |
 | interknow | Knowledge base storage and retrieval | optional |
 

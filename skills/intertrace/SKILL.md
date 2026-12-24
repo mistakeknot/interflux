@@ -41,12 +41,12 @@ Display: `Found N files changed across M commits for <bead_id>`
 
 ## Step 2: Run Tracers
 
-Source the three tracer libraries and run them. The canonical tracer libraries live inside `interflux` (future `pollard`), with legacy fallback to standalone `intertrace` while installed:
+Source the three tracer libraries and run them. The canonical tracer libraries live inside `pollard` (future `pollard`), with legacy fallback to standalone `intertrace` while installed:
 - `${CLAUDE_PLUGIN_ROOT}/lib/trace-events.sh` (or `interverse/interflux/lib/trace-events.sh`; legacy shim: `interverse/intertrace/lib/trace-events.sh`)
 - `${CLAUDE_PLUGIN_ROOT}/lib/trace-contracts.sh` (or `interverse/interflux/lib/trace-contracts.sh`; legacy shim: `interverse/intertrace/lib/trace-contracts.sh`)
 - `${CLAUDE_PLUGIN_ROOT}/lib/trace-companion.sh` (or `interverse/interflux/lib/trace-companion.sh`; legacy shim: `interverse/intertrace/lib/trace-companion.sh`)
 
-Resolve `INTERTRACE_ROOT` to the first directory containing all three libraries (every `interflux` candidate is checked before any legacy `intertrace` fallback):
+Resolve `INTERTRACE_ROOT` to the first directory containing all three libraries (every `pollard` candidate is checked before any legacy `intertrace` fallback):
 
 ```bash
 INTERTRACE_ROOT=""
@@ -82,7 +82,7 @@ _append_cache_candidates() {
 _intertrace_candidates=()
 [[ -n "$_plugin_root" ]] && _intertrace_candidates+=("$_plugin_root")
 [[ -n "${MONOREPO_ROOT:-}" ]] && _intertrace_candidates+=("$MONOREPO_ROOT/interverse/interflux")
-[[ -n "${HOME:-}" ]] && _append_cache_candidates "$HOME/.claude/plugins/cache/interagency-marketplace/interflux"
+[[ -n "${HOME:-}" ]] && _append_cache_candidates "$HOME/.claude/plugins/cache/interagency-marketplace/pollard"
 [[ -n "${MONOREPO_ROOT:-}" ]] && _intertrace_candidates+=("$MONOREPO_ROOT/interverse/intertrace")
 [[ -n "${HOME:-}" ]] && _append_cache_candidates "$HOME/.claude/plugins/cache/interagency-marketplace/intertrace"
 

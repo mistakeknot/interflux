@@ -1,15 +1,15 @@
 ---
 name: pollard-brief
-description: Two-stage 5C Pollard workflow across research, explore, review, council/dialectic, and evaluate — uses cross-lab-audited interactive tradeoffs for pre-decision deliberation, keeps multi-agent council parked, and uses /interflux:pollard + pollard/0.2 primarily for 1-step post-decision receipt capture and verified adoption -> outcome tracking (preserving pre-decision draft compatibility).
+description: Two-stage 5C Pollard workflow across research, explore, review, council/dialectic, and evaluate — uses cross-lab-audited interactive tradeoffs for pre-decision deliberation, keeps multi-agent council parked, and uses /pollard:pollard + pollard/0.2 primarily for 1-step post-decision receipt capture and verified adoption -> outcome tracking (preserving pre-decision draft compatibility).
 user_invocable: true
 argument-hint: "<mode: receipt|adoption|outcome|research|explore|review|dialectic|evaluate> <question, target, or record path>"
 ---
 
-# /interflux:pollard-brief
+# /pollard:pollard-brief
 
 Two-stage `5C` workflow for all five Pollard modes (**research**, **explore**, **review**, **council/dialectic**, **evaluate**) built on the `pollard/0.2` companion contract (`docs/spec/contracts/pollard-0.2.md`).
 
-> **Authority boundary:** Pollard is strictly read-only with respect to host verdicts and gates. It captures validated post-decision receipts, pins primary sources, and tracks distinct reviewers vs. distinct evidence origins without numeric consensus scores. `interflux`, `intersynth`, `Clavain`, and `Citadel` retain decision and gate authority; `Alephspect` owns learning loops; `Alephrank` owns routing.
+> **Authority boundary:** Pollard is strictly read-only with respect to host verdicts and gates. It captures validated post-decision receipts, pins primary sources, and tracks distinct reviewers vs. distinct evidence origins without numeric consensus scores. `pollard`, `intersynth`, `Clavain`, and `Citadel` retain decision and gate authority; `Alephspect` owns learning loops; `Alephrank` owns routing.
 
 ## Two-Stage `5C` Posture (Primary Workflow)
 
@@ -17,8 +17,8 @@ Empirical `eval-v2` midpoint evidence showed that heavy upfront pre-decision `po
 
 | Stage | Purpose | Mechanism | Hard Guardrails |
 |---|---|---|---|
-| **Stage 1: Pre-Decision Deliberation** | Reach a sound call quickly without heavy upfront JSON authoring | **Interactive assumption-by-assumption tradeoff review** audited by **one independent cross-lab reader** (separate model family / producer identity); escalate only on genuine contradiction or high stakes to `/interflux:interpeer` or `/interflux:dialectic` | Avoid heavy upfront pre-decision `pollard/0.2` memos; **multi-agent council remains PARKED** behind the 4-case **Graduation Bar** (`>= 4` unseen cases with independent readers, median review time `<= +10%`, no higher spend); no unapproved paid API spend |
-| **Stage 2: Post-Decision Receipt & `adoption -> outcome` Tracker (`/interflux:pollard`)** | Record the ratified call once decided, then verify real-world execution and outcomes | Fast **1-step post-decision capture** via `scripts/pollard_record.py init --decision-status ...`, followed by `record-adoption` and `record-outcome` (`scripts/pollard_outcome_collect.py` / `docs/spec/contracts/pollard-skaffen-feedback-0.1.md`) | Never hand-author raw `pollard/0.2` JSON from scratch; one atomic fact per claim; mandatory `limits[]` + `experiment.falsifier`; keep `adoption` and `outcome` at `"UNKNOWN"` until verified receipts exist and observation windows close; validate every write fail-closed with `scripts/pollard_validate.py` |
+| **Stage 1: Pre-Decision Deliberation** | Reach a sound call quickly without heavy upfront JSON authoring | **Interactive assumption-by-assumption tradeoff review** audited by **one independent cross-lab reader** (separate model family / producer identity); escalate only on genuine contradiction or high stakes to `/pollard:interpeer` or `/pollard:dialectic` | Avoid heavy upfront pre-decision `pollard/0.2` memos; **multi-agent council remains PARKED** behind the 4-case **Graduation Bar** (`>= 4` unseen cases with independent readers, median review time `<= +10%`, no higher spend); no unapproved paid API spend |
+| **Stage 2: Post-Decision Receipt & `adoption -> outcome` Tracker (`/pollard:pollard`)** | Record the ratified call once decided, then verify real-world execution and outcomes | Fast **1-step post-decision capture** via `scripts/pollard_record.py init --decision-status ...`, followed by `record-adoption` and `record-outcome` (`scripts/pollard_outcome_collect.py` / `docs/spec/contracts/pollard-skaffen-feedback-0.1.md`) | Never hand-author raw `pollard/0.2` JSON from scratch; one atomic fact per claim; mandatory `limits[]` + `experiment.falsifier`; keep `adoption` and `outcome` at `"UNKNOWN"` until verified receipts exist and observation windows close; validate every write fail-closed with `scripts/pollard_validate.py` |
 
 *Backward compatibility:* When an explicit pre-decision draft is wanted, omit `--decision-*` flags on `scripts/pollard_record.py init` to scaffold a `decision: null` record and close it later with `scripts/pollard_record.py record-decision`.
 
@@ -26,17 +26,17 @@ Empirical `eval-v2` midpoint evidence showed that heavy upfront pre-decision `po
 
 | Workflow | Entry Surface | Stage 1 (Pre-Decision) & Stage 2 (Post-Decision) Protocol | Escalation Target (Only When Triggered) |
 |---|---|---|---|
-| **Research** | `/interflux:pollard research ...` / `/interflux:flux-research` / `/interflux:research` | Resolve key assumptions interactively with pinned primary files/commits and cross-lab audit; capture ratified call in 1 step via `pollard_record.py init --decision-status ...` | `/interflux:deep-research` for multi-source extraction; `/interflux:interpeer` on conflicting sources |
-| **Explore** | `/interflux:pollard explore ...` / `/interflux:flux-explore` | Compare candidate options and kill criteria interactively before fanning out; record the chosen path + `experiment.falsifier` once decided | `/interflux:flux-explore` across adjacent/orthogonal domains when framing is stuck |
-| **Review** | `/interflux:pollard review ...` / `/interflux:flux-drive` / `/interflux:flux-review` | Audit contested findings with one independent cross-lab reader (`@L...` pointers, repo-level `origin_id`, `limits[]`, optional check-backed `counter[]`); log ratified disposition in `record.json` | `/interflux:interpeer` on P0/P1 findings or reviewer disagreement |
-| **Council / Dialectic** | `/interflux:pollard dialectic ...` / `/interflux:dialectic` / `/interflux:interpeer` | Record unmerged `positions[]` (never `consensus` or `weighted_score`) with concrete settling `check` fields; capture the ratified resolution post-decision | `/interflux:dialectic` for structured thesis/antithesis; **multi-agent council remains PARKED** pending the 4-case Graduation Bar |
-| **Evaluate** | `/interflux:pollard evaluate ...` / `FluxBench` | Test `experiment.falsifier` against verified adoption and post-adoption outcome receipts via `scripts/pollard_outcome_collect.py` and read-only `Alephspect` summaries (`docs/spec/contracts/pollard-skaffen-feedback-0.1.md`) | Record `inconclusive` (or keep `"UNKNOWN"`) and refuse calibration when `coverage_rate < 0.80`, `missing_data_rate > 0.20`, or `cohort_size < 10` |
+| **Research** | `/pollard:pollard research ...` / `/pollard:flux-research` / `/pollard:research` | Resolve key assumptions interactively with pinned primary files/commits and cross-lab audit; capture ratified call in 1 step via `pollard_record.py init --decision-status ...` | `/pollard:deep-research` for multi-source extraction; `/pollard:interpeer` on conflicting sources |
+| **Explore** | `/pollard:pollard explore ...` / `/pollard:flux-explore` | Compare candidate options and kill criteria interactively before fanning out; record the chosen path + `experiment.falsifier` once decided | `/pollard:flux-explore` across adjacent/orthogonal domains when framing is stuck |
+| **Review** | `/pollard:pollard review ...` / `/pollard:flux-drive` / `/pollard:flux-review` | Audit contested findings with one independent cross-lab reader (`@L...` pointers, repo-level `origin_id`, `limits[]`, optional check-backed `counter[]`); log ratified disposition in `record.json` | `/pollard:interpeer` on P0/P1 findings or reviewer disagreement |
+| **Council / Dialectic** | `/pollard:pollard dialectic ...` / `/pollard:dialectic` / `/pollard:interpeer` | Record unmerged `positions[]` (never `consensus` or `weighted_score`) with concrete settling `check` fields; capture the ratified resolution post-decision | `/pollard:dialectic` for structured thesis/antithesis; **multi-agent council remains PARKED** pending the 4-case Graduation Bar |
+| **Evaluate** | `/pollard:pollard evaluate ...` / `FluxBench` | Test `experiment.falsifier` against verified adoption and post-adoption outcome receipts via `scripts/pollard_outcome_collect.py` and read-only `Alephspect` summaries (`docs/spec/contracts/pollard-skaffen-feedback-0.1.md`) | Record `inconclusive` (or keep `"UNKNOWN"`) and refuse calibration when `coverage_rate < 0.80`, `missing_data_rate > 0.20`, or `cohort_size < 10` |
 
 ## Step-by-Step Procedure
 
 ### Step 1: Capture Post-Decision Receipt in 1 Step (Never Hand-Author Raw JSON)
 
-Locate `scripts/pollard_record.py` and `scripts/pollard_validate.py` under `${CLAUDE_PLUGIN_ROOT}/scripts` (or the local `interflux` checkout). After Stage 1 interactive tradeoff deliberation is ratified, capture `brief.md` + compact `pollard/0.2` `record.json` (~50–75 lines) in one command with real UTC `as_of`, the ratified decision flags, and at least one pinned external source (`--git-source` / `--source-git` or `--source-file`; `brief.md` is never self-cited so editing prose never breaks `sha256` verification):
+Locate `scripts/pollard_record.py` and `scripts/pollard_validate.py` under `${CLAUDE_PLUGIN_ROOT}/scripts` (or the local `pollard` checkout). After Stage 1 interactive tradeoff deliberation is ratified, capture `brief.md` + compact `pollard/0.2` `record.json` (~50–75 lines) in one command with real UTC `as_of`, the ratified decision flags, and at least one pinned external source (`--git-source` / `--source-git` or `--source-file`; `brief.md` is never self-cited so editing prose never breaks `sha256` verification):
 
 ```bash
 # 1-step post-decision receipt capture (adoption & outcome stay "UNKNOWN")
@@ -88,7 +88,7 @@ Confirm `"ok": true`, `"sources_verified": true`, `"brief_verified": true`, zero
   1. Are `limits[]` and `next_checks[]` honest about cheap unchecked host/runtime facts?
   2. Is `experiment.falsifier` concrete enough to trigger a revert or re-evaluation?
   3. Do all pinned `@L...` citations support each atomic claim without bundling multiple facts or false certainties?
-- Escalate within budget only on **genuine contradiction, unresolved uncertainty, or high stakes** to `/interflux:interpeer` or `/interflux:dialectic`. Do **not** launch a multi-agent council arm unless an explicit graduation experiment is authorized against the 4-case **Graduation Bar**.
+- Escalate within budget only on **genuine contradiction, unresolved uncertainty, or high stakes** to `/pollard:interpeer` or `/pollard:dialectic`. Do **not** launch a multi-agent council arm unless an explicit graduation experiment is authorized against the 4-case **Graduation Bar**.
 
 ### Step 4: Close the Loop (`adoption -> outcome`) With Receipt-Locked Revisions
 
@@ -130,7 +130,7 @@ Use `scripts/pollard_record.py revise` (with `--in-place` or `--out`, `--force` 
 
 ## Hard Invariants
 
-1. **Two-stage `5C` posture:** Deliberate pre-decision via cross-lab-audited interactive tradeoffs; use `pollard/0.2` + `/interflux:pollard` primarily as the compact (`~40–80` lines) post-decision receipt & `adoption -> outcome` tracker (`decision: null` remains supported when explicitly wanted).
+1. **Two-stage `5C` posture:** Deliberate pre-decision via cross-lab-audited interactive tradeoffs; use `pollard/0.2` + `/pollard:pollard` primarily as the compact (`~40–80` lines) post-decision receipt & `adoption -> outcome` tracker (`decision: null` remains supported when explicitly wanted).
 2. **Never hand-author raw JSON from scratch:** Always scaffold with `scripts/pollard_record.py init` and transition receipts with `record-decision` / `record-adoption` / `record-outcome` / `revise`.
 3. **Receipt-locked states & causal order:** `adoption` and `outcome` MUST remain `"UNKNOWN"` until verified receipts exist and observation windows close; `outcome` cannot leave `"UNKNOWN"` while `adoption` is `"UNKNOWN"`; `decision.decided_at <= adoption.observed_at` is enforced unless `--allow-redecision-after-adoption` is explicitly passed (and `pollard_validate.py` flags inversions with `decision_after_adoption`).
 4. **Separate accounting, zero consensus scores:** Track `distinct_reviewers` and `distinct_evidence_origins` separately; never emit `consensus`, `merged`, `weighted_score`, or `numeric_score`.

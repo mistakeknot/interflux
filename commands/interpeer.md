@@ -16,7 +16,7 @@ Get a quick second opinion from the other AI.
 
 ## Execution
 
-Load the `interflux:interpeer-engine` (`interpeer-engine`) skill and follow its workflow.
+Load the `pollard:interpeer-engine` (`interpeer-engine`) skill and follow its workflow.
 
 *(Compatibility shim: `/interpeer:interpeer` remains valid while the standalone `interpeer` plugin is installed.)*
 

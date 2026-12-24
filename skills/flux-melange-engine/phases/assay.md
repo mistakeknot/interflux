@@ -12,7 +12,7 @@ One **Assayer** subagent (never a reviewer) reads the round's new findings, scor
 ## Procedure
 
 Launch **one** Assayer subagent per round with
-`subagent_type: interflux:melange-worker`; pass the assay model from
+`subagent_type: pollard:melange-worker`; pass the assay model from
 `references/budget-ladder.md` on the Agent call. Use Opus for the taste
 annotation on balanced/max; skip taste annotation on economy. It sees **all of
 the round's finding files at once**.

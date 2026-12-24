@@ -11,7 +11,7 @@ Run a **closed-loop** review. Where `/flux-review` fans out a fixed set of track
 adjudication, and synthesis artifact under `docs/research/flux-melange/`.
 The plugin's PreToolUse guard redacts secret-shaped values before those tools
 write. Do not use Bash, shell redirection, or a subprocess to write these
-artifacts. Dispatch every melange subagent as `interflux:melange-worker`; its
+artifacts. Dispatch every melange subagent as `pollard:melange-worker`; its
 tool allowlist is Read, Grep, Glob, Write, Edit. The main orchestrator may
 create output directories with `mkdir -p` and run the shared findings helper
 for reads. Peer mirrors are temporarily unavailable: their external CLIs can
@@ -30,7 +30,7 @@ the other frontier model. Ordinary lens pools retain their category safety floor
 quality modes, calibration, and routing overrides cannot lower the returned
 frontier requirement or erase reviewer independence. Dispatch the final reviewer
 through the packaged role wrapper unless the host can enforce model and effort.
-Keep actual model/effort and policy hash receipts. Standalone Interflux without
+Keep actual model/effort and policy hash receipts. Standalone Pollard without
 Clavain reports this reasoning contract as unsupported rather than asserting it
 is enforced. Existing blind-review, gauge, and publication gates still apply.
 

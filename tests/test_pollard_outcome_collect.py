@@ -639,11 +639,11 @@ def test_sqlite_events_immutable_ro_zero_wal_shm_in_readonly_dir(tmp_path: Path)
     b_start = datetime(2026, 11, 20, 0, 0, tzinfo=timezone.utc)
     for i in range(20):
         ts = (b_start + timedelta(hours=12 * i)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        rows.append((ts, 1 if i < 6 else 0, "interflux"))  # 30% defect rate
+        rows.append((ts, 1 if i < 6 else 0, "pollard"))  # 30% defect rate
     o_start = datetime(2026, 12, 5, 0, 0, tzinfo=timezone.utc)
     for i in range(25):
         ts = (o_start + timedelta(hours=12 * i)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        rows.append((ts, 1 if i < 2 else 0, "interflux"))  # 8% defect rate
+        rows.append((ts, 1 if i < 2 else 0, "pollard"))  # 8% defect rate
     # Distractor row from another component filtered out via parameterized WHERE
     rows.append(("2026-12-10T00:00:00Z", 1, "other-svc"))
 
@@ -668,7 +668,7 @@ def test_sqlite_events_immutable_ro_zero_wal_shm_in_readonly_dir(tmp_path: Path)
             "--filter-col",
             "component",
             "--filter-value",
-            "interflux",
+            "pollard",
             "--split-at",
             "2026-12-05T00:00:00Z",
             "--summary-id",
@@ -708,7 +708,7 @@ def test_sqlite_events_rejects_sql_injection_and_raw_columns(
     tmp_path: Path, flag: str, bad_ident: str
 ):
     db_path = tmp_path / "events.sqlite"
-    _create_events_db(db_path, [("2026-12-10T00:00:00Z", 0, "interflux")])
+    _create_events_db(db_path, [("2026-12-10T00:00:00Z", 0, "pollard")])
 
     args = [
         "--source-kind",
@@ -731,7 +731,7 @@ def test_sqlite_events_rejects_sql_injection_and_raw_columns(
         "lower_is_better",
     ]
     if flag == "--filter-col":
-        args.extend(["--filter-col", bad_ident, "--filter-value", "interflux"])
+        args.extend(["--filter-col", bad_ident, "--filter-value", "pollard"])
     else:
         idx = args.index(flag)
         args[idx + 1] = bad_ident
@@ -784,7 +784,7 @@ def test_sqlite_events_rejects_views_corrupt_files_and_missing_db_without_creati
 
     # 3. SQLite VIEW rejected (base tables only)
     view_db = tmp_path / "view.sqlite"
-    _create_events_db(view_db, [("2026-12-10T00:00:00Z", 0, "interflux")])
+    _create_events_db(view_db, [("2026-12-10T00:00:00Z", 0, "pollard")])
     c = sqlite3.connect(str(view_db))
     c.execute("CREATE VIEW events_view AS SELECT event_ts, defect_escaped FROM telemetry_events;")
     c.commit()
@@ -2611,8 +2611,8 @@ def test_p3_6_sqlite_toctou_swap_and_root_home_path_hygiene(tmp_path: Path, monk
 
     db_a = tmp_path / "db_a.sqlite"
     db_b = tmp_path / "db_b.sqlite"
-    _create_events_db(db_a, [("2026-12-01T00:00:00Z", 0, "interflux")])
-    _create_events_db(db_b, [("2026-12-01T00:00:00Z", 1, "interflux")])
+    _create_events_db(db_a, [("2026-12-01T00:00:00Z", 0, "pollard")])
+    _create_events_db(db_b, [("2026-12-01T00:00:00Z", 1, "pollard")])
 
     real_connect = sqlite3.connect
     swapped = {"done": False}
@@ -3564,10 +3564,10 @@ def test_n9_sqlite_hardlinked_db_rejected(tmp_path: Path):
     rows: list[tuple] = []
     b0 = datetime(2026, 11, 20, 0, 0, tzinfo=timezone.utc)
     for i in range(15):
-        rows.append(((b0 + timedelta(hours=12 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"), 1 if i < 6 else 0, "interflux"))
+        rows.append(((b0 + timedelta(hours=12 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"), 1 if i < 6 else 0, "pollard"))
     o0 = datetime(2026, 12, 5, 0, 0, tzinfo=timezone.utc)
     for i in range(20):
-        rows.append(((o0 + timedelta(hours=12 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"), 1 if i < 1 else 0, "interflux"))
+        rows.append(((o0 + timedelta(hours=12 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"), 1 if i < 1 else 0, "pollard"))
     _create_events_db(orig_db, rows, wal=False)
 
     # Create hardlink in a different directory (no -wal beside sibling_link even if orig_db had one!)

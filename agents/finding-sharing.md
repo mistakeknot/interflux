@@ -19,4 +19,4 @@ The synthesis agent reads the findings timeline for convergence tracking and con
 
 ## Command
 
-`/interflux:fetch-findings <output_dir> [--severity ...]` — inspect shared findings.
+`/pollard:fetch-findings <output_dir> [--severity ...]` — inspect shared findings.

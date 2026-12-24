@@ -2059,8 +2059,8 @@ def test_pollard_brief_skill_and_command_registration_and_zero_collision():
         "#Lstart-Lend",
         "direct_observation",
         "unverified",
-        "/interflux:interpeer",
-        "/interflux:dialectic",
+        "/pollard:interpeer",
+        "/pollard:dialectic",
         "Graduation Bar",
         "limits[]",
         "falsifier",
@@ -2071,7 +2071,7 @@ def test_pollard_brief_skill_and_command_registration_and_zero_collision():
     ):
         assert token in s_body, f"skills/pollard-brief/SKILL.md missing {token!r}"
 
-    assert "interflux:pollard-brief" in c_body
+    assert "pollard:pollard-brief" in c_body
     assert "scripts/pollard_record.py" in c_body
     assert "Graduation Bar" in c_body
 

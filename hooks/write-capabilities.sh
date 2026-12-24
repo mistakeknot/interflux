@@ -17,7 +17,7 @@ if [[ "$_manifest_text" != *'"agentCapabilities"'* && "$_manifest_text" != *'\u0
 fi
 
 if ! command -v jq &>/dev/null; then
-    echo "[interflux] jq not found — skipping capability registration" >&2
+    echo "[pollard] jq not found — skipping capability registration" >&2
     exit 0
 fi
 

@@ -1,6 +1,6 @@
 """Unit tests for scripts/lib_registry.py.
 
-Run from the interflux plugin root:
+Run from the pollard plugin root:
     python3 -m pytest scripts/tests/test_lib_registry.py -v
 """
 from __future__ import annotations

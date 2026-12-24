@@ -21,10 +21,10 @@
 
 | Command | Description |
 |---------|-------------|
-| `/interflux:flux-drive` | Multi-agent document/code review |
-| `/interflux:flux-research` | Multi-agent research with source attribution |
-| `/interflux:flux-gen` | Generate project-specific review agents from detected domains |
-| `/interflux:fetch-findings` | Inspect shared findings from parallel reviews |
+| `/pollard:flux-drive` | Multi-agent document/code review |
+| `/pollard:flux-research` | Multi-agent research with source attribution |
+| `/pollard:flux-gen` | Generate project-specific review agents from detected domains |
+| `/pollard:fetch-findings` | Inspect shared findings from parallel reviews |
 
 ## MCP Servers
 

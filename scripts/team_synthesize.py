@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""team_synthesize.py — orchestration for /interflux:flux-explore --teams.
+"""team_synthesize.py — orchestration for /pollard:flux-explore --teams.
 
 Two phases (separate CLI subcommands so the slash command can interleave the actual
 Claude Code agent-team spawn between them):

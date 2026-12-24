@@ -51,7 +51,7 @@ EOF
 
 | Command | Schema | Owner | Consumers | Stability |
 |---|---|---|---|---|
-| `pollard check` | `pollard/0.1` | interflux | Interflux, Interwatch | stable |
+| `pollard check` | `pollard/0.1` | pollard | Pollard, Interwatch | stable |
 
 ## Event Payload Contracts
 EOF
@@ -71,7 +71,7 @@ EOF
     echo "$output" | jq -e 'length == 1' >/dev/null
     echo "$output" | jq -e '.[0].contract == "pollard check"' >/dev/null
     echo "$output" | jq -e '.[0].verified_consumers | length == 1' >/dev/null
-    echo "$output" | jq -e '.[0].verified_consumers[0].consumer == "Interflux"' >/dev/null
+    echo "$output" | jq -e '.[0].verified_consumers[0].consumer == "Pollard"' >/dev/null
     echo "$output" | jq -e '.[0].unverified_consumers | length == 1' >/dev/null
     echo "$output" | jq -e '.[0].unverified_consumers[0].consumer == "Interwatch"' >/dev/null
 }

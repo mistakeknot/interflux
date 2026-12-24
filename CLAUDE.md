@@ -1,4 +1,4 @@
-# interflux
+# pollard
 
 > See `AGENTS.md` for full development guide.
 
@@ -14,7 +14,7 @@ The flux-drive review protocol is documented in `docs/spec/` (flux-drive-spec 1.
 
 ```bash
 # Test locally
-claude --plugin-dir /path/to/interflux
+claude --plugin-dir /path/to/pollard
 
 # Validate structure
 ls skills/*/SKILL.md | wc -l          # Should be 9 (3 core engines + pollard-brief + 5 lazy Pollard module skills: agent-native-architecture, deep-research, dialectic, interpeer-engine, intertrace)
@@ -29,10 +29,10 @@ python3 -c "import json; json.load(open('.claude-plugin/plugin.json'))"  # Manif
 
 ## Design Decisions (Do Not Re-Ask)
 
-- Namespace: `interflux:` (companion to Clavain)
+- Namespace: `pollard:` (companion to Clavain)
 - 12 review agents: 7 technical (fd-architecture, fd-safety, fd-correctness, fd-quality, fd-user-product, fd-performance, fd-game-design) + 5 cognitive (fd-systems, fd-decisions, fd-people, fd-resilience, fd-perception) — technical agents auto-detect language, cognitive agents review documents only
 - 5 research agents (best-practices-researcher, framework-docs-researcher, git-history-analyzer, learnings-researcher, repo-research-analyst) — orchestrated by flux-research
-- Phase tracking is the **caller's** responsibility — interflux commands do not source lib-gates.sh
+- Phase tracking is the **caller's** responsibility — pollard commands do not source lib-gates.sh
 - Knowledge compounding delegated to interknow plugin (was `config/flux-drive/knowledge/`)
 - qmd MCP server moved to interknow plugin (semantic search for knowledge entries)
 - Exa MCP server is a progressive enhancement — if `EXA_API_KEY` not set, agents fall back to Context7 + WebSearch

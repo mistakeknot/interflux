@@ -1,6 +1,6 @@
 """Unit tests for scripts/_fluxbench_score.py.
 
-Run from the interflux plugin root:
+Run from the pollard plugin root:
     python3 -m pytest scripts/tests/test_fluxbench_score.py -v
 """
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Tests to verify interflux namespace is correct (no stale clavain: refs)."""
+"""Tests to verify pollard namespace is correct (no stale clavain: refs)."""
 
 from pathlib import Path
 
@@ -6,7 +6,7 @@ import pytest
 
 
 def _scan_files(root: Path, glob_pattern: str = "**/*.md") -> list[tuple[Path, int, str]]:
-    """Scan files for stale clavain: references that should be interflux:."""
+    """Scan files for stale clavain: references that should be pollard:."""
     stale_patterns = [
         "clavain:review:fd-",
         "clavain:flux-drive",
@@ -44,25 +44,25 @@ def test_no_stale_clavain_refs_in_commands(project_root: Path):
     assert findings == [], f"Stale clavain: refs found: {findings}"
 
 
-def test_agent_roster_uses_interflux_namespace(project_root: Path):
-    """Agent roster uses flat interflux:<name> subagent types (no subdir segments)."""
+def test_agent_roster_uses_pollard_namespace(project_root: Path):
+    """Agent roster uses flat pollard:<name> subagent types (no subdir segments)."""
     roster = (project_root / "skills" / "flux-engine" / "references" / "agent-roster.md").read_text()
-    assert "interflux:fd-architecture" in roster
-    assert "interflux:fd-safety" in roster
-    assert "interflux:review:" not in roster
-    assert "interflux:research:" not in roster
-    assert "Plugin Agents (interflux)" in roster
+    assert "pollard:fd-architecture" in roster
+    assert "pollard:fd-safety" in roster
+    assert "pollard:review:" not in roster
+    assert "pollard:research:" not in roster
+    assert "Plugin Agents (pollard)" in roster
 
 
 _FORBIDDEN_SUBDIR_PREFIXES = (
-    "interflux:review:",
-    "interflux:research:",
-    "interflux:modules:",
+    "pollard:review:",
+    "pollard:research:",
+    "pollard:modules:",
 )
 
 
 def _scan_forbidden_subdir_segments(root: Path) -> list[tuple[Path, int, str]]:
-    """Scan files for subdirectory-qualified interflux:<dir>:<name> agent types.
+    """Scan files for subdirectory-qualified pollard:<dir>:<name> agent types.
 
     Claude Code registers plugin agents strictly as `<plugin>:<frontmatter name>`
     without subdirectory segments (`review/`, `research/`, `modules/`).
@@ -83,29 +83,29 @@ def _scan_forbidden_subdir_segments(root: Path) -> list[tuple[Path, int, str]]:
 
 
 @pytest.mark.parametrize("subdir", ["skills", "commands", "agents"])
-def test_no_subdir_segments_in_interflux_agent_types(project_root: Path, subdir: str):
-    """No interflux:{review,research,modules}:* subagent types in skills/, commands/, or agents/."""
+def test_no_subdir_segments_in_pollard_agent_types(project_root: Path, subdir: str):
+    """No pollard:{review,research,modules}:* subagent types in skills/, commands/, or agents/."""
     findings = _scan_forbidden_subdir_segments(project_root / subdir)
     assert findings == [], (
-        f"Subdirectory-qualified interflux agent names found in {subdir}/ "
-        f"(Claude Code registers agents as interflux:<frontmatter name>): {findings}"
+        f"Subdirectory-qualified pollard agent names found in {subdir}/ "
+        f"(Claude Code registers agents as pollard:<frontmatter name>): {findings}"
     )
 
 
-def test_flux_engine_uses_flat_interflux_agent_types(project_root: Path):
-    """Flux-engine prompt template and launch guide use flat interflux:<name> types."""
+def test_flux_engine_uses_flat_pollard_agent_types(project_root: Path):
+    """Flux-engine prompt template and launch guide use flat pollard:<name> types."""
     prompt_tpl = (
         project_root / "skills" / "flux-engine" / "references" / "prompt-template.md"
     ).read_text(encoding="utf-8")
     launch = (
         project_root / "skills" / "flux-engine" / "phases" / "launch.md"
     ).read_text(encoding="utf-8")
-    assert "Task(interflux:best-practices-researcher)" in prompt_tpl
-    assert "Task(interflux:framework-docs-researcher)" in prompt_tpl
-    assert "Task(interflux:learnings-researcher)" in prompt_tpl
-    assert "Task(interflux:git-history-analyzer)" in prompt_tpl
-    assert "Task(interflux:repo-research-analyst)" in prompt_tpl
-    assert "interflux:fd-architecture" in launch
+    assert "Task(pollard:best-practices-researcher)" in prompt_tpl
+    assert "Task(pollard:framework-docs-researcher)" in prompt_tpl
+    assert "Task(pollard:learnings-researcher)" in prompt_tpl
+    assert "Task(pollard:git-history-analyzer)" in prompt_tpl
+    assert "Task(pollard:repo-research-analyst)" in prompt_tpl
+    assert "pollard:fd-architecture" in launch
 
 
 def test_launch_uses_interknow_mcp(project_root: Path):
@@ -124,10 +124,10 @@ def test_launch_uses_interknow_collection(project_root: Path):
     assert '"interknow"' in enh
 
 
-def test_flux_drive_command_uses_interflux(project_root: Path):
-    """flux-drive command references interflux:flux-drive skill."""
+def test_flux_drive_command_uses_pollard(project_root: Path):
+    """flux-drive command references pollard:flux-drive skill."""
     cmd = (project_root / "commands" / "flux-drive.md").read_text()
-    assert "interflux:flux-drive" in cmd
+    assert "pollard:flux-drive" in cmd
 
 
 def test_flux_drive_command_no_phase_tracking(project_root: Path):

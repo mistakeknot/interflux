@@ -1,6 +1,6 @@
 """Unit tests for scripts/_melange_score.py — the flux-melange measurement scorer.
 
-Run from the interflux plugin root:
+Run from the pollard plugin root:
     python3 -m pytest scripts/tests/test_melange_score.py -v
 
 These lock in behaviors verified by hand during the flux-melange evaluation

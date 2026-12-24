@@ -11,7 +11,7 @@ Retrieve findings from a flux-drive intermediate findings file.
 
 ## Usage
 
-`/interflux:fetch-findings <output_dir> [--severity blocking|notable|all]`
+`/pollard:fetch-findings <output_dir> [--severity blocking|notable|all]`
 
 ## Execution
 

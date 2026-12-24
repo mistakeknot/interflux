@@ -2,7 +2,7 @@
 # lib-verdict.sh — Verdict file utilities for structured agent handoffs.
 # Source this library from sprint/quality-gates skills, synthesis agents, or hooks.
 #
-# Folded into interflux at lib/lib-verdict.sh (Pollard Wave 3b, from mistakeknot/intersynth).
+# Folded into pollard at lib/lib-verdict.sh (Pollard Wave 3b, from mistakeknot/intersynth).
 # Preserves the caller-owned VERDICT_DIR/${agent}.json schema and all 9 public functions.
 
 VERDICT_DIR="${CLAVAIN_VERDICT_DIR:-${VERDICT_DIR:-.clavain/verdicts}}"

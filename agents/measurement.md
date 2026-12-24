@@ -1,6 +1,6 @@
 # Measurement Definitions
 
-Standard definitions for token metrics used across interflux and companion plugins.
+Standard definitions for token metrics used across pollard and companion plugins.
 
 ## Token Types
 

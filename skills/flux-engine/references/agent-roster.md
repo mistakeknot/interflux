@@ -7,19 +7,19 @@ For programmatic lazy lookups (header-only frontmatter reads), run:
 
 ---
 
-### Plugin Agents (interflux)
+### Plugin Agents (pollard)
 
 Auto-detect project documentation (`CLAUDE.md`/`AGENTS.md`); fall back to general best practices when absent. Dispatch natively via `subagent_type` — do NOT read these `.md` bodies into orchestrator context.
 
 | Agent | subagent_type | Domain | Risk Addressed |
 |---|---|---|---|
-| fd-architecture | interflux:fd-architecture | Module boundaries, coupling, patterns, complexity | Structural decay |
-| fd-safety | interflux:fd-safety | Threats, credentials, trust boundaries, deploy risk | Security and deployment harm |
-| fd-correctness | interflux:fd-correctness | Data consistency, races, transactions, async bugs | Silent incorrectness |
-| fd-quality | interflux:fd-quality | Naming, conventions, test approach, idioms | Maintainability erosion |
-| fd-user-product | interflux:fd-user-product | User flows, UX friction, value prop, scope | Building the wrong thing |
-| fd-performance | interflux:fd-performance | Bottlenecks, resource use, algorithmic complexity | Performance regressions |
-| fd-game-design | interflux:fd-game-design | Balance, pacing, feedback loops, emergent play | Unfun or unbalanced play |
+| fd-architecture | pollard:fd-architecture | Module boundaries, coupling, patterns, complexity | Structural decay |
+| fd-safety | pollard:fd-safety | Threats, credentials, trust boundaries, deploy risk | Security and deployment harm |
+| fd-correctness | pollard:fd-correctness | Data consistency, races, transactions, async bugs | Silent incorrectness |
+| fd-quality | pollard:fd-quality | Naming, conventions, test approach, idioms | Maintainability erosion |
+| fd-user-product | pollard:fd-user-product | User flows, UX friction, value prop, scope | Building the wrong thing |
+| fd-performance | pollard:fd-performance | Bottlenecks, resource use, algorithmic complexity | Performance regressions |
+| fd-game-design | pollard:fd-game-design | Balance, pacing, feedback loops, emergent play | Unfun or unbalanced play |
 
 ### On-Demand Roster Slices (Read Only When Triggered)
 

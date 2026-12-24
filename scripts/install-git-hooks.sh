@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Install interflux git hooks.
+# Install pollard git hooks.
 #
 # Points core.hooksPath at the tracked .githooks/ directory so the
 # routing frontmatter drift gate (.githooks/pre-commit) runs on every
-# commit. interflux ships no other git hooks, so taking over hooksPath
+# commit. pollard ships no other git hooks, so taking over hooksPath
 # is safe here.
 #
 # Re-run after cloning or whenever .githooks/ changes. Idempotent.
@@ -23,5 +23,5 @@ fi
 
 git config core.hooksPath .githooks
 
-echo "Installed interflux git hooks (core.hooksPath=.githooks)."
+echo "Installed pollard git hooks (core.hooksPath=.githooks)."
 echo "Bypass a single commit with: git commit --no-verify"

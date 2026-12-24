@@ -5,34 +5,34 @@ user_invocable: true
 argument-hint: "[quick|balanced|deep] <research query>"
 ---
 
-# /interflux:research
+# /pollard:research
 
-Start a deep research session. This command invokes the `interflux:deep-research` (`deep-research`) skill with optional depth control.
+Start a deep research session. This command invokes the `pollard:deep-research` (`deep-research`) skill with optional depth control.
 
 *(Compatibility shim: `/interdeep:research` remains valid while the standalone `interdeep` plugin is installed.)*
 
 ## Usage
 
 ```
-/interflux:research <query>
-/interflux:research quick <query>
-/interflux:research balanced <query>
-/interflux:research deep <query>
+/pollard:research <query>
+/pollard:research quick <query>
+/pollard:research balanced <query>
+/pollard:research deep <query>
 ```
 
 ## Examples
 
 ```
-/interflux:research what are the best practices for MCP server design in 2026
-/interflux:research quick trafilatura vs readability comparison
-/interflux:research deep autonomous agent architectures and their failure modes
-/interflux:research balanced recent advances in retrieval-augmented generation
+/pollard:research what are the best practices for MCP server design in 2026
+/pollard:research quick trafilatura vs readability comparison
+/pollard:research deep autonomous agent architectures and their failure modes
+/pollard:research balanced recent advances in retrieval-augmented generation
 ```
 
 ## Behavior
 
 1. Parse the first argument as a depth mode if it matches `quick`, `balanced`, or `deep`. Otherwise treat the entire argument as the query and use `balanced` as default.
-2. Invoke the `interflux:deep-research` skill (`skills/deep-research/`) with the parsed query and depth mode.
+2. Invoke the `pollard:deep-research` skill (`skills/deep-research/`) with the parsed query and depth mode.
 3. The skill handles the full research pipeline: orient, search, extract, synthesize, persist.
 4. Returns a structured markdown report in the chat.
 

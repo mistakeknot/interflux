@@ -10,7 +10,7 @@ if [ -x "$HOME/projects/dotfiles/cloud/pre-commit.sh" ]; then
   "$HOME/projects/dotfiles/cloud/pre-commit.sh" "$@" || exit $?
 fi
 # --- END SHARED PRE-COMMIT DISPATCHER ---
-# interflux pre-commit hook — routing frontmatter drift gate
+# pollard pre-commit hook — routing frontmatter drift gate
 #
 # Light gate that complements the GitHub Actions drift audit
 # (.github/workflows/routing-drift.yml). When any routing

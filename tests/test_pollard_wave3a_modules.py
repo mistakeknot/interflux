@@ -112,7 +112,7 @@ def test_modules_registry_schema_and_four_zero_mcp_lazy_modules():
     data = _load_modules()
     assert data["schema_version"] == "pollard-modules/0.1"
     assert data["wave"] in ("wave-3a", "wave-3a+3b")
-    assert data["host_plugin"] == "interflux"
+    assert data["host_plugin"] == "pollard"
     assert data["planned_cutover_plugin"] == "pollard"
     assert "mk-f313.18" in data["retirement_gate"]
 
@@ -157,7 +157,7 @@ def test_host_name_resolution_contracts_for_skills_commands_and_agents():
     host = data["host_plugin"]
     planned = data["planned_cutover_plugin"]
 
-    assert kimi["name"] == plugin["name"] == host == "interflux"
+    assert kimi["name"] == plugin["name"] == host == "pollard"
     assert kimi["version"] == plugin["version"]
     assert kimi["skills"] == "./skills/"
     assert kimi["commands"] == "./commands/"
@@ -280,7 +280,7 @@ def test_dialectic_compact_manifest_and_upstream_attribution():
 
 def test_agent_native_audit_command_uses_canonical_skill_with_legacy_shim():
     body = (ROOT / "commands" / "agent-native-audit.md").read_text(encoding="utf-8")
-    assert "/interflux:agent-native-architecture" in body
+    assert "/pollard:agent-native-architecture" in body
     assert "/intercraft:agent-native-architecture" in body
     assert "Compatibility shim" in body
 
@@ -292,7 +292,7 @@ def test_interpeer_module_resolves_cleanly_and_preserves_dispatch_and_model_poli
     assert (ROOT / "skills" / "interpeer-engine" / "SKILL.md").is_file()
 
     cmd = (ROOT / "commands" / "interpeer.md").read_text(encoding="utf-8")
-    assert "interflux:interpeer-engine" in cmd
+    assert "pollard:interpeer-engine" in cmd
     assert "interpeer-engine" in cmd
     assert "/interpeer:interpeer" in cmd
 
@@ -329,9 +329,9 @@ def test_interpeer_module_resolves_cleanly_and_preserves_dispatch_and_model_poli
 
 def test_contract_and_repo_docs_match_wave3a_counts_and_host_names():
     contract = CONTRACT_DOC.read_text(encoding="utf-8")
-    assert "interflux:modules:" not in contract
-    assert "interflux:agent-native-reviewer" in contract
-    assert "interflux:fd-integration" in contract
+    assert "pollard:modules:" not in contract
+    assert "pollard:agent-native-reviewer" in contract
+    assert "pollard:fd-integration" in contract
     assert "skills/interpeer-engine/" in contract
 
     for doc_name in ("README.md", "AGENTS.md", "CLAUDE.md"):
@@ -348,7 +348,7 @@ def test_contract_and_repo_docs_match_wave3a_counts_and_host_names():
 
 def test_intertrace_resolver_all_edge_cases(tmp_path: Path):
     """Covers P2-1 + P3-1: plain CLAUDE_PLUGIN_ROOT substitution, spaces, partial dirs,
-    interflux-before-intertrace precedence, release-over-dev sorting, symlinked cache base, and fallback.
+    pollard-before-intertrace precedence, release-over-dev sorting, symlinked cache base, and fallback.
     """
     snippet = _extract_intertrace_resolver_snippet()
     assert '"${CLAUDE_PLUGIN_ROOT}"' in snippet, "must use plain ${CLAUDE_PLUGIN_ROOT} for host substitution"
@@ -374,19 +374,19 @@ def test_intertrace_resolver_all_edge_cases(tmp_path: Path):
     assert p2.returncode != 0
     assert "intertrace libraries not found" in p2.stderr
 
-    # 3. Versioned interflux cache install beats BOTH direct legacy intertrace monorepo AND legacy cache.
+    # 3. Versioned pollard cache install beats BOTH direct legacy intertrace monorepo AND legacy cache.
     mono3 = tmp_path / "mono3"
     _mk_tracer_libs(mono3 / "interverse" / "intertrace")
     home3 = tmp_path / "home3"
     _mk_tracer_libs(home3 / ".claude/plugins/cache/interagency-marketplace/intertrace")
-    _mk_tracer_libs(home3 / ".claude/plugins/cache/interagency-marketplace/interflux/0.3.10")
+    _mk_tracer_libs(home3 / ".claude/plugins/cache/interagency-marketplace/pollard/0.3.10")
     p3 = run_resolver({**base_env, "HOME": str(home3), "MONOREPO_ROOT": str(mono3)})
     assert p3.returncode == 0, p3.stderr
-    assert p3.stdout.strip() == str(home3 / ".claude/plugins/cache/interagency-marketplace/interflux/0.3.10")
+    assert p3.stdout.strip() == str(home3 / ".claude/plugins/cache/interagency-marketplace/pollard/0.3.10")
 
     # 4. Release version 0.3.10 beats both 0.3.9 AND a 'dev' symlink in the same cache directory.
     home4 = tmp_path / "home4"
-    cache4 = home4 / ".claude/plugins/cache/interagency-marketplace/interflux"
+    cache4 = home4 / ".claude/plugins/cache/interagency-marketplace/pollard"
     _mk_tracer_libs(cache4 / "0.3.9")
     _mk_tracer_libs(cache4 / "0.3.10")
     dev_target = _mk_tracer_libs(tmp_path / "dev-checkout")
@@ -401,12 +401,12 @@ def test_intertrace_resolver_all_edge_cases(tmp_path: Path):
     _mk_tracer_libs(real_cache5 / "0.3.4")
     mp5 = home5 / ".claude/plugins/cache/interagency-marketplace"
     mp5.mkdir(parents=True)
-    (mp5 / "interflux").symlink_to(real_cache5)
+    (mp5 / "pollard").symlink_to(real_cache5)
     p5 = run_resolver({**base_env, "HOME": str(home5)})
     assert p5.returncode == 0, p5.stderr
-    assert p5.stdout.strip() == str(mp5 / "interflux" / "0.3.4")
+    assert p5.stdout.strip() == str(mp5 / "pollard" / "0.3.4")
 
-    # 6. Legacy intertrace fallback works when no interflux candidate exists.
+    # 6. Legacy intertrace fallback works when no pollard candidate exists.
     mono6 = tmp_path / "mono6"
     _mk_tracer_libs(mono6 / "interverse" / "intertrace")
     p6 = run_resolver({**base_env, "HOME": str(tmp_path / "empty-home"), "MONOREPO_ROOT": str(mono6)})
@@ -456,7 +456,7 @@ def test_strict_lazy_loading_and_core_flux_drive_isolation():
         "fd-integration",
         "dialectic",
         "interpeer-engine",
-        "interflux:interpeer",
+        "pollard:interpeer",
         "pollard-modules.json",
     )
 

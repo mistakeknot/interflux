@@ -11,7 +11,7 @@ Seed deliberately mirrors `flux-review`'s two outer tiers — **adjacent** (doma
 > **Budget-aware seed.** Before designing, check `melange-state.json:budget`. If `total < 6` (too small to seed *and* run a round), shrink the seed to a **single combined probe** (adjacent only) so at least one adaptive round can follow — never let the seed consume more than `floor(total/2)` slots. Record the shrink in the round-0 spice-trail entry.
 
 Launch **two** design subagents in parallel with
-`subagent_type: interflux:melange-worker` and the design model from
+`subagent_type: pollard:melange-worker` and the design model from
 `references/budget-ladder.md`. Give each the target, GOAL, and the lens-spec
 schema expected by `generate-agents.py`:
 - **Adjacent:** design `seed.adjacent` domain-specific lenses (default 3) that
@@ -37,7 +37,7 @@ Inject `GOAL` verbatim into each agent's `task_context` so the seed already pull
 ## Run the seed probe
 
 Run **one** direct review per tier in parallel with
-`subagent_type: interflux:melange-worker` and `run_in_background: true`. The
+`subagent_type: pollard:melange-worker` and `run_in_background: true`. The
 orchestrator creates each isolated output dir with `mkdir -p`:
 ```
 OUTPUT_ROOT/round-0/adjacent/
@@ -55,7 +55,7 @@ external runtime from this worker.
 ## Build the lens records
 
 After the seed probe, run a one-shot pass with
-`subagent_type: interflux:melange-worker` and the design model over **each**
+`subagent_type: pollard:melange-worker` and the design model over **each**
 agent's system prompt + its actual findings to emit a lens record per
 `references/fusion.md` (`{id, kind:base, parents:[], domain, axioms[3-7],
 primitives[], failure_mode[], findings[]}`). Use Write to create

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 trap 'exit 0' ERR
-# interflux session-start hook — source interbase, read budget signal, emit status
+# pollard session-start hook — source interbase, read budget signal, emit status
 # Resolve HOOK_DIR without subshell when BASH_SOURCE[0] is already absolute
 case "${BASH_SOURCE[0]}" in
   /*) HOOK_DIR="${BASH_SOURCE[0]%/*}" ;;
@@ -23,15 +23,15 @@ _if_init_flag="${_if_init_dir}/.initialized"
 if [[ ! -f "$_if_init_flag" ]]; then
   mkdir -p "$_if_init_dir"
   _if_missing=()
-  command -v jq &>/dev/null || _if_missing+=("jq: required by interflux hooks (install via your package manager)")
+  command -v jq &>/dev/null || _if_missing+=("jq: required by pollard hooks (install via your package manager)")
   command -v qmd &>/dev/null || _if_missing+=("qmd: enables semantic doc search (install with: bun install -g qmd)")
   [[ -n "${EXA_API_KEY:-}" ]] || _if_missing+=("EXA_API_KEY: enables web search in research agents (set in your shell profile)")
   if [[ ${#_if_missing[@]} -gt 0 ]]; then
-    echo "[interflux] First-run setup check — optional dependencies:" >&2
+    echo "[pollard] First-run setup check — optional dependencies:" >&2
     for _if_item in "${_if_missing[@]}"; do
       echo "  - $_if_item" >&2
     done
-    echo "[interflux] interflux works without these, but some features will be degraded." >&2
+    echo "[pollard] pollard works without these, but some features will be degraded." >&2
   fi
   touch "$_if_init_flag"
 fi

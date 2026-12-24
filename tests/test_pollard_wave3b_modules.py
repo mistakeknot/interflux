@@ -123,7 +123,7 @@ def test_modules_registry_covers_all_six_pollard_modules():
     data = _load_modules()
     assert data["schema_version"] == "pollard-modules/0.1"
     assert data["wave"] == "wave-3a+3b"
-    assert data["host_plugin"] == "interflux"
+    assert data["host_plugin"] == "pollard"
     assert data["planned_cutover_plugin"] == "pollard"
 
     modules = {m["id"]: m for m in data["modules"]}
@@ -147,7 +147,7 @@ def test_modules_registry_covers_all_six_pollard_modules():
         "research_status",
     ]
     assert details[0]["legacy_tool_prefix"] == "mcp__plugin_interdeep_interdeep__"
-    assert details[0]["canonical_tool_prefix"] == "mcp__plugin_interflux_interdeep__"
+    assert details[0]["canonical_tool_prefix"] == "mcp__plugin_pollard_interdeep__"
     assert details[0]["planned_pollard_tool_prefix"] == "mcp__plugin_pollard_interdeep__"
     assert [s["name"] for s in interdeep["skills"]] == ["deep-research"]
     assert [c["name"] for c in interdeep["commands"]] == ["research"]
@@ -203,7 +203,7 @@ def test_manifests_mcp_ordering_counts_and_zero_collisions():
         doc = (ROOT / doc_name).read_text(encoding="utf-8")
         assert "26 " in doc and "12 " in doc and "15 " in doc and "3 MCP" in doc or (
             "26 " in doc and "12 " in doc and "15 " in doc and "Three MCP" in doc
-        ), f"{doc_name} missing updated interflux component counts"
+        ), f"{doc_name} missing updated pollard component counts"
 
 
 def test_verify_frontmatter_strict_scans_27_agents_with_zero_drift():
@@ -263,22 +263,22 @@ def test_lazy_loading_and_protected_hooks_untouched():
 
 def test_research_command_and_deep_research_skill_canonical_and_shim_refs():
     cmd = (ROOT / "commands" / "research.md").read_text(encoding="utf-8")
-    assert "/interflux:research" in cmd
-    assert "interflux:deep-research" in cmd
+    assert "/pollard:research" in cmd
+    assert "pollard:deep-research" in cmd
     assert "/interdeep:research" in cmd
 
     skill = (ROOT / "skills" / "deep-research" / "SKILL.md").read_text(encoding="utf-8")
-    assert "/interflux:deep-research" in skill
-    assert "interflux:research-planner" in skill
-    assert "interflux:source-evaluator" in skill
-    assert "interflux:report-compiler" in skill
-    assert "interflux:synthesize-research" in skill
+    assert "/pollard:deep-research" in skill
+    assert "pollard:research-planner" in skill
+    assert "pollard:source-evaluator" in skill
+    assert "pollard:report-compiler" in skill
+    assert "pollard:synthesize-research" in skill
     assert "INTERDEEP_ALLOW_MCP=1" in skill
-    assert "mcp__plugin_interflux_interdeep__" in skill
+    assert "mcp__plugin_pollard_interdeep__" in skill
     assert "mcp__plugin_interdeep_interdeep__" in skill
 
     contract = CONTRACT_DOC.read_text(encoding="utf-8")
-    assert "interflux:modules:" not in contract
+    assert "pollard:modules:" not in contract
     assert "lib/lib-verdict.sh" in contract
     assert "INTERDEEP_ALLOW_MCP=1" in contract
 
@@ -382,19 +382,19 @@ def test_verdict_lib_resolver_all_edge_cases(tmp_path: Path):
     assert p3b.returncode == 0, p3b.stderr
     assert p3b.stdout.strip() == str(win3b)
 
-    # 4. Versioned interflux cache beats legacy intersynth monorepo and legacy cache
+    # 4. Versioned pollard cache beats legacy intersynth monorepo and legacy cache
     mono4 = tmp_path / "mono4"
     _mk_verdict_lib(mono4 / "interverse" / "intersynth" / "hooks" / "lib-verdict.sh")
     home4 = tmp_path / "home4"
     _mk_verdict_lib(home4 / ".claude/plugins/cache/interagency-marketplace/intersynth/hooks/lib-verdict.sh")
-    win4 = _mk_verdict_lib(home4 / ".claude/plugins/cache/interagency-marketplace/interflux/0.3.10/lib/lib-verdict.sh")
+    win4 = _mk_verdict_lib(home4 / ".claude/plugins/cache/interagency-marketplace/pollard/0.3.10/lib/lib-verdict.sh")
     p4 = run_resolver({**base_env, "HOME": str(home4), "MONOREPO_ROOT": str(mono4), "VERDICT_LIB": "auto"})
     assert p4.returncode == 0, p4.stderr
     assert p4.stdout.strip() == str(win4)
 
     # 5. Numeric release 0.3.10 (even as a symlinked version dir!) beats 0.3.9 and 'dev' symlink
     home5 = tmp_path / "home5"
-    cache5 = home5 / ".claude/plugins/cache/interagency-marketplace/interflux"
+    cache5 = home5 / ".claude/plugins/cache/interagency-marketplace/pollard"
     _mk_verdict_lib(cache5 / "0.3.9/lib/lib-verdict.sh")
     ver_target = tmp_path / "symlinked-release-0.3.10"
     _mk_verdict_lib(ver_target / "lib/lib-verdict.sh")
@@ -412,12 +412,12 @@ def test_verdict_lib_resolver_all_edge_cases(tmp_path: Path):
     _mk_verdict_lib(real6 / "0.3.4/lib/lib-verdict.sh")
     mp6 = home6 / ".claude/plugins/cache/interagency-marketplace"
     mp6.mkdir(parents=True)
-    (mp6 / "interflux").symlink_to(real6)
+    (mp6 / "pollard").symlink_to(real6)
     p6 = run_resolver({**base_env, "HOME": str(home6), "VERDICT_LIB": "auto"})
     assert p6.returncode == 0, p6.stderr
-    assert p6.stdout.strip() == str(mp6 / "interflux/0.3.4/lib/lib-verdict.sh")
+    assert p6.stdout.strip() == str(mp6 / "pollard/0.3.4/lib/lib-verdict.sh")
 
-    # 7. Legacy intersynth fallback works when no interflux candidate exists
+    # 7. Legacy intersynth fallback works when no pollard candidate exists
     mono7 = tmp_path / "mono7"
     leg7 = _mk_verdict_lib(mono7 / "interverse/intersynth/hooks/lib-verdict.sh")
     p7 = run_resolver({**base_env, "HOME": str(tmp_path / "empty"), "MONOREPO_ROOT": str(mono7), "VERDICT_LIB": "auto"})

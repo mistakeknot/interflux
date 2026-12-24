@@ -1,4 +1,4 @@
-"""The Interflux adapter must only reuse a Linsenkasten match."""
+"""The Pollard adapter must only reuse a Linsenkasten match."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ MODULE_PATH = Path(__file__).resolve().parents[1] / "scripts" / "lib_lens_regist
 
 @pytest.fixture
 def adapter():
-    spec = importlib.util.spec_from_file_location("interflux_lens_adapter", MODULE_PATH)
+    spec = importlib.util.spec_from_file_location("pollard_lens_adapter", MODULE_PATH)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

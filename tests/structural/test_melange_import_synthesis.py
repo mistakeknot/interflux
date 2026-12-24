@@ -336,9 +336,110 @@ def changed_paths() -> set[str]:
     return {n.strip() for n in names if n.strip()}
 
 
+# The plugin was renamed from interflux to pollard, so frozen files must call the
+# worker by its new name. Any other difference still counts as a change: other
+# text, the file's mode or type, or a staged copy that differs.
+FORMER_WORKER = b"interflux:melange-worker"
+WORKER = b"pollard:melange-worker"
+
+
+def only_worker_renamed(path: str, root: Path = ROOT) -> bool:
+    def git(*args: str) -> bytes:
+        proc = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=60)
+        return proc.stdout if proc.returncode == 0 else b""
+
+    base = git("merge-base", "HEAD", "main").decode().strip()
+    now = root / path
+    if not base or now.is_symlink() or not now.is_file():
+        return False
+    before = git("show", f"{base}:{path}")
+    if FORMER_WORKER not in before:
+        return False
+    renamed = before.replace(FORMER_WORKER, WORKER)
+    mode = git("ls-tree", base, "--", path)[:6]
+    mode_now = b"100755" if now.stat().st_mode & 0o100 else b"100644"
+    staged = git("ls-files", "-s", "--", path)
+    return (
+        mode == mode_now == staged[:6]
+        and git("show", f":{path}") == renamed
+        and now.read_bytes() == renamed
+    )
+
+
+@pytest.fixture
+def frozen_repo(tmp_path):
+    """A repository whose frozen files had the worker renamed and committed."""
+
+    def git(*args: str) -> None:
+        subprocess.run(
+            ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t",
+             "-c", "core.hooksPath=/dev/null", *args],
+            check=True, capture_output=True, timeout=60,
+        )
+
+    git("init", "-q", "-b", "main")
+    (tmp_path / "frozen.sh").write_bytes(b"run " + FORMER_WORKER + b"\n")
+    (tmp_path / "frozen.sh").chmod(0o755)
+    (tmp_path / "plain.json").write_bytes(b"{}\n")
+    git("add", ".")
+    git("commit", "-qm", "before")
+    git("checkout", "-qb", "rename")
+    (tmp_path / "frozen.sh").write_bytes(b"run " + WORKER + b"\n")
+    git("commit", "-qam", "after")
+    return tmp_path, git
+
+
+def test_rename_exception_accepts_only_the_rename(frozen_repo):
+    root, _ = frozen_repo
+    assert only_worker_renamed("frozen.sh", root)
+
+
+def test_rename_exception_rejects_other_text(frozen_repo):
+    root, _ = frozen_repo
+    with (root / "frozen.sh").open("ab") as handle:
+        handle.write(b"\n")
+    assert not only_worker_renamed("frozen.sh", root)
+
+
+def test_rename_exception_rejects_a_mode_change(frozen_repo):
+    root, git = frozen_repo
+    (root / "frozen.sh").chmod(0o644)
+    assert not only_worker_renamed("frozen.sh", root)
+    git("add", "frozen.sh")
+    (root / "frozen.sh").chmod(0o755)
+    assert not only_worker_renamed("frozen.sh", root)
+
+
+def test_rename_exception_rejects_a_symlink_to_the_same_text(frozen_repo):
+    root, _ = frozen_repo
+    (root / "frozen.sh").rename(root / "copy.sh")
+    (root / "frozen.sh").symlink_to("copy.sh")
+    assert not only_worker_renamed("frozen.sh", root)
+
+
+def test_rename_exception_rejects_a_staged_change_hidden_by_the_working_copy(frozen_repo):
+    root, git = frozen_repo
+    good = (root / "frozen.sh").read_bytes()
+    (root / "frozen.sh").write_bytes(good + b"\n")
+    git("add", "frozen.sh")
+    (root / "frozen.sh").write_bytes(good)
+    assert not only_worker_renamed("frozen.sh", root)
+
+
+def test_rename_exception_never_covers_a_file_without_the_worker(frozen_repo):
+    root, git = frozen_repo
+    original = (root / "plain.json").read_bytes()
+    assert not only_worker_renamed("plain.json", root)
+    (root / "plain.json").write_bytes(original + b"\n")
+    git("add", "plain.json")
+    (root / "plain.json").write_bytes(original)
+    assert not only_worker_renamed("plain.json", root)
+
+
 @pytest.mark.parametrize("protected", PROTECTED_UNCHANGED)
 def test_protected_paths_are_unchanged(protected):
     touched = [p for p in changed_paths() if p == protected or (protected.endswith("/") and p.startswith(protected))]
+    touched = [p for p in touched if not only_worker_renamed(p)]
     assert not touched, touched
 
 

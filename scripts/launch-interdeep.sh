@@ -23,7 +23,7 @@ _fail_config() {
 
 _allow="${INTERDEEP_ALLOW_MCP:-}"
 if [[ -z "$_allow" || "$_allow" == '${INTERDEEP_ALLOW_MCP}' || "$_allow" != "1" ]]; then
-    _fail_config "opt-in required — set INTERDEEP_ALLOW_MCP=1 to enable interflux:interdeep MCP tools (extract_content, extract_batch, compile_report, research_status)."
+    _fail_config "opt-in required — set INTERDEEP_ALLOW_MCP=1 to enable pollard:interdeep MCP tools (extract_content, extract_batch, compile_report, research_status)."
 fi
 
 if [[ ! -d "${SERVER_DIR}/src/interdeep" ]]; then
