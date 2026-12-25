@@ -6,7 +6,7 @@ Multi-agent review, research, and model evaluation engine for Claude Code.
 
 pollard runs reviews and research with several agents at once. Give it a document, a codebase or a question: it works out which agents are relevant, runs them in parallel and combines what they find.
 
-There are 26 manifest-registered agents: 12 core review agents (7 technical: architecture, safety, correctness, performance, quality, game design, user/product; 5 cognitive: systems thinking, decision quality, human systems, adaptive capacity, sensemaking), 5 research agents (best practices, framework docs, git history, learnings, repo research), 1 melange worker, and 8 lazy-loaded Pollard module specialists (`agent-native-reviewer`, `fd-integration`, `research-planner`, `source-evaluator`, `report-compiler`, `synthesize-review`, `synthesize-research`, `synthesize-documents`). The triage step means you don't pay for all of them on every review — only the relevant ones fire, and the 6 folded Pollard modules (`agent-native-architecture`, `intertrace`, `dialectic`, `interpeer-engine`, `deep-research`, `intersynth`) load strictly on demand.
+There are 26 manifest-registered agents: 12 core review agents (7 technical: architecture, safety, correctness, performance, quality, game design, user/product; 5 cognitive: systems thinking, decision quality, human systems, adaptive capacity, sensemaking), 5 research agents (best practices, framework docs, git history, learnings, repo research), 1 melange worker, and 8 lazy-loaded Pollard module specialists (`agent-native-reviewer`, `fd-integration`, `research-planner`, `source-evaluator`, `report-compiler`, `synthesize-review`, `synthesize-research`, `synthesize-documents`). That selection step means you don't pay for all of them on every review — only the relevant ones fire, and the 6 folded Pollard modules (`agent-native-architecture`, `intertrace`, `dialectic`, `interpeer-engine`, `deep-research`, `intersynth`) load strictly on demand.
 
 `/flux-research` dispatches research agents in parallel and synthesizes their findings. `/flux-review` generates review agents across a spectrum of semantic distance for deep analysis.
 
@@ -38,7 +38,7 @@ Research a topic with parallel agents:
 /flux-research "best practices for SQLite WAL mode in Go CLI tools"
 ```
 
-Deep multi-track review (adjacent → orthogonal → esoteric):
+Deep multi-track review of a document or codebase (adjacent → orthogonal → esoteric):
 
 ```
 /flux-review docs/brainstorms/my-idea.md
