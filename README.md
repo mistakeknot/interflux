@@ -4,11 +4,11 @@ Multi-agent review, research, and model evaluation engine for Claude Code.
 
 ## What this does
 
-pollard is the review infrastructure behind Clavain's `/flux-drive` and `/flux-research` commands. Point it at a document or codebase and it runs a scored triage to figure out which domain agents are relevant, slices the content so each agent only sees what it needs, injects project-specific knowledge, and synthesizes the results.
+pollard runs reviews and research with several agents at once. Give it a document, a codebase or a question: it works out which agents are relevant, runs them in parallel and combines what they find.
 
-There are 26 manifest-registered agents: 12 core flux-drive review agents (7 technical: architecture, safety, correctness, performance, quality, game design, user/product; 5 cognitive: systems thinking, decision quality, human systems, adaptive capacity, sensemaking), 5 research agents (best practices, framework docs, git history, learnings, repo research), 1 melange worker, and 8 lazy-loaded Pollard module specialists (`agent-native-reviewer`, `fd-integration`, `research-planner`, `source-evaluator`, `report-compiler`, `synthesize-review`, `synthesize-research`, `synthesize-documents`). The triage step means you don't pay for all of them on every review — only the relevant ones fire, and the 6 folded Pollard modules (`agent-native-architecture`, `intertrace`, `dialectic`, `interpeer-engine`, `deep-research`, `intersynth`) load strictly on demand.
+There are 26 manifest-registered agents: 12 core review agents (7 technical: architecture, safety, correctness, performance, quality, game design, user/product; 5 cognitive: systems thinking, decision quality, human systems, adaptive capacity, sensemaking), 5 research agents (best practices, framework docs, git history, learnings, repo research), 1 melange worker, and 8 lazy-loaded Pollard module specialists (`agent-native-reviewer`, `fd-integration`, `research-planner`, `source-evaluator`, `report-compiler`, `synthesize-review`, `synthesize-research`, `synthesize-documents`). The triage step means you don't pay for all of them on every review — only the relevant ones fire, and the 6 folded Pollard modules (`agent-native-architecture`, `intertrace`, `dialectic`, `interpeer-engine`, `deep-research`, `intersynth`) load strictly on demand.
 
-The engine also powers `flux-research`, which dispatches research agents in parallel and synthesizes their findings, and `flux-review`, which generates review agents across a spectrum of semantic distance for deep analysis.
+`/flux-research` dispatches research agents in parallel and synthesizes their findings. `/flux-review` generates review agents across a spectrum of semantic distance for deep analysis.
 
 ### FluxBench
 
@@ -31,12 +31,6 @@ Then install the plugin:
 ```
 
 ## Usage
-
-Review a document or codebase:
-
-```
-/flux-drive docs/plans/my-feature.md
-```
 
 Research a topic with parallel agents:
 
