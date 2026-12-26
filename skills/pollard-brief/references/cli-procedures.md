@@ -42,6 +42,7 @@ python3 scripts/pollard_record.py init \
 - **Explicit line ranges (`#Lstart-Lend` or `#Lstart`) for verified provenance:** Append `#L<start>-L<end>` or `#L<start>` to `--source-file` (`rel/path.md#L10-L20`) or `--git-source` / `--source-git` (`alias:path@commit#L10-L20` or `alias:path#L10-L20`). `pollard_record.py init` verifies `1 <= start <= end <= actual_line_count` and records `evidence_kind: "direct_observation"`.
 - **When `#Lstart-Lend` is omitted:** `pollard_record.py init` never fabricates `@L1-L5` as `direct_observation`; it cites `@L1` with `evidence_kind: "unverified"` and emits a structured warning (passing `--evidence-kind direct_observation` without `#Lstart-Lend` fails closed).
 - For private or mutable documents without a public git commit, pass `--sources-root DIR --source-file "rel/path.md#L1-L15"` instead of `--git-root` / `--git-source` (mode `0600` is enforced when `--visibility private`).
+- **Set `experiment.check_by` when recording a decision:** Pass `--check-by YYYY-MM-DD` on `init`, `record-decision`, or `revise` so the outcome check date is stored in `experiment.check_by` and preserved through later `record-adoption` and `record-outcome` revisions.
 
 ### Step 2: Validate Offline Against Disk / Git Commits
 
@@ -101,3 +102,9 @@ python3 scripts/pollard_record.py record-outcome ./pollard-case/record.v2.json \
 ```
 
 Use `scripts/pollard_record.py revise` (with `--in-place` or `--out`, `--force` to overwrite an existing regular `--out` file, `--supersede` to replace an existing receipt, `--allow-redecision-after-adoption` for explicit post-adoption re-decisions, `--allow-without-decision` for historical adoptions without a prior decision receipt, `--status-change`, `--remove-settled`, or `--upgrade-to-0-2` with `--objection-check ID:TEXT` for open `pollard/0.1` objections) when combining transitions or upgrading `pollard/0.1` records.
+
+Run `scripts/pollard_record.py due` weekly to surface decided records whose `outcome` is still `"UNKNOWN"` and whose `experiment.check_by` is on or before the target date (plus decided records missing `check_by`):
+
+```bash
+python3 scripts/pollard_record.py due ./pollard-cases [--as-of YYYY-MM-DD] [--json]
+```

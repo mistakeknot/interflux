@@ -16,7 +16,7 @@ import stat
 import subprocess
 import sys
 import unicodedata
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -40,6 +40,7 @@ EXTERNAL_URI_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://")
 RFC3339_UTC_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|\+00:00)$"
 )
+ISO_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
 HTML_ENTITY_RE = re.compile(
@@ -163,7 +164,9 @@ POSITION_ALLOWED = frozenset(
 )
 RECOMMENDATION_ALLOWED = frozenset({"id", "summary", "claim_ids"})
 DECISION_ALLOWED = frozenset({"receipt_id", "decided_at", "status", "authority"})
-EXPERIMENT_ALLOWED = frozenset({"prediction", "falsifier", "owner", "status"})
+EXPERIMENT_ALLOWED_0_1 = frozenset({"prediction", "falsifier", "owner", "status"})
+EXPERIMENT_ALLOWED_0_2 = EXPERIMENT_ALLOWED_0_1 | frozenset({"check_by"})
+EXPERIMENT_ALLOWED = EXPERIMENT_ALLOWED_0_1
 NEXT_CHECK_ALLOWED = frozenset({"id", "description", "owner", "cost"})
 RECEIPT_STATE_ALLOWED = frozenset(
     {"status", "receipt_id", "observed_at", "evidence_ref"}
@@ -303,6 +306,17 @@ def _parse_utc_rfc3339(value: Any) -> datetime | None:
 
 def _is_utc_iso8601(value: Any) -> bool:
     return _parse_utc_rfc3339(value) is not None
+
+
+def _parse_iso_date(value: Any) -> date | None:
+    if not isinstance(value, str):
+        return None
+    if ISO_DATE_RE.fullmatch(value) is None:
+        return None
+    try:
+        return date(int(value[0:4]), int(value[5:7]), int(value[8:10]))
+    except ValueError:
+        return None
 
 
 def _count_lines(text: str) -> int:
@@ -1644,6 +1658,7 @@ def validate_record(
     source_allowed = SOURCE_ALLOWED_0_2 if is_v02 else SOURCE_ALLOWED_0_1
     claim_allowed = CLAIM_ALLOWED_0_2 if is_v02 else CLAIM_ALLOWED_0_1
     counter_allowed = COUNTER_ALLOWED_0_2 if is_v02 else COUNTER_ALLOWED_0_1
+    experiment_allowed = EXPERIMENT_ALLOWED_0_2 if is_v02 else EXPERIMENT_ALLOWED_0_1
 
     _check_keys(record, top_level_allowed, "root", errors)
     for req in sorted(TOP_LEVEL_REQUIRED):
@@ -2238,7 +2253,7 @@ def validate_record(
             "root.experiment: required object with prediction and falsifier"
         )
     else:
-        _check_keys(exp, EXPERIMENT_ALLOWED, "experiment", errors)
+        _check_keys(exp, experiment_allowed, "experiment", errors)
         if not _is_non_empty_str(exp.get("prediction")):
             errors.append("experiment.prediction: required non-empty string")
         if not _is_non_empty_str(exp.get("falsifier")):
@@ -2255,6 +2270,11 @@ def validate_record(
         if "status" in exp and exp["status"] is not None:
             if not _is_non_empty_str(exp["status"]):
                 errors.append("experiment.status: must be non-empty string")
+        if is_v02 and "check_by" in exp and exp["check_by"] is not None:
+            if _parse_iso_date(exp["check_by"]) is None:
+                errors.append(
+                    f"experiment.check_by: must be a real calendar date in strict YYYY-MM-DD format, got {exp['check_by']!r}"
+                )
 
     # 6. Receipt-locked adoption & outcome (+ causal ordering / consistency)
     adopt_status, adopt_dt = _validate_receipt_state(

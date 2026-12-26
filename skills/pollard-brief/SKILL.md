@@ -45,6 +45,7 @@ Spend a few minutes checking two questions before Stage 1 (skip only when record
 2. **Validate offline:** Run `scripts/pollard_validate.py <record.json> --brief-root <dir> --git-root <repos> --json` and confirm `"ok": true`, `"sources_verified": true`, `"brief_verified": true`, and zero `decision_after_adoption` inversions.
 3. **Independent cross-lab audit & escalation:** Audit `limits[]`, `experiment.falsifier`, and `@L...` citations with one independent cross-lab reader; escalate only on genuine contradiction or high stakes to `/pollard:interpeer` or `/pollard:dialectic` (never launch multi-agent council without Graduation Bar authorization).
 4. **Close the loop (`adoption -> outcome`):** Transition receipts atomically via `record-decision`, `record-adoption`, `record-outcome`, or `revise` (supports `--allow-redecision-after-adoption` for explicit post-adoption re-decisions). Never edit `record.json` by hand.
+5. **Keep outcome checks on schedule:** Set `experiment.check_by` (`--check-by YYYY-MM-DD`) when recording a decision, and run `scripts/pollard_record.py due <path>` weekly to review due and undated outcome checks.
 
 ## Hard Invariants
 

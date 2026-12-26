@@ -2,10 +2,11 @@
 """Offline, deterministic CLI helper for brief-first pollard/0.2 workflows.
 
 Scaffolds a one-page Markdown brief alongside a compact pollard/0.2 JSON
-appendix (`init`) and applies receipt-locked `decision`, `adoption`, `outcome`,
+appendix (`init`), applies receipt-locked `decision`, `adoption`, `outcome`,
 and `status_changes` transitions (`revise`, `record-decision`,
 `record-adoption`, `record-outcome`) with fail-closed `pollard_validate.py
---previous` verification prior to atomic write.
+--previous` verification prior to atomic write, and scans records for due
+outcome checks (`due`).
 
 Zero external dependencies (Python stdlib only), zero network calls, zero model
 invocations, and zero host verdict mutations.
@@ -322,6 +323,7 @@ def _render_brief_markdown(
     limits: list[str],
     prediction: str,
     falsifier: str,
+    check_by: str | None = None,
     next_check_desc: str,
     next_check_owner: str,
     next_check_cost: str,
@@ -356,6 +358,7 @@ def _render_brief_markdown(
     else:
         status_summary = "`pending` / `UNKNOWN` / `UNKNOWN`"
         decision_section = ""
+    check_by_line = f"- **Check by:** {_format_md_code(check_by)}\n" if check_by else ""
     return (
         f"# Pollard Brief: {_escape_md_line(record_id)}\n\n"
         f"- **As of:** {_format_md_code(as_of)}\n"
@@ -376,7 +379,8 @@ def _render_brief_markdown(
         f"- **Next check (`CHK-1`, {_format_md_code(next_check_owner)}, {_format_md_code(next_check_cost)}):** {_escape_md_line(next_check_desc)}\n\n"
         f"## Prediction & Falsifier\n\n"
         f"- **Prediction:** {_escape_md_line(prediction)}\n"
-        f"- **Falsifier:** {_escape_md_line(falsifier)}\n\n"
+        f"- **Falsifier:** {_escape_md_line(falsifier)}\n"
+        f"{check_by_line}\n"
         f"## Escalation & Review\n\n"
         f"- Post-decision receipt & `adoption -> outcome` tracker (`pollard/0.2` appendix in `record.json`; pre-decision deliberation uses cross-lab-audited interactive tradeoffs).\n"
         f"- Escalate only on genuine contradiction or high stakes (`/pollard:interpeer` or `/pollard:dialectic`; multi-agent council remains parked until the 4-case Graduation Bar passes).\n"
@@ -801,6 +805,11 @@ def _cmd_init(args: argparse.Namespace) -> int:
     _validate_optional_clean_text(args.recommendation, "--recommendation")
     _validate_optional_clean_text(args.prediction, "--prediction")
     _validate_optional_clean_text(args.falsifier, "--falsifier")
+    _validate_optional_clean_text(args.check_by, "--check-by")
+    if args.check_by is not None and pv._parse_iso_date(args.check_by) is None:
+        raise RecordError(
+            f"--check-by: must be a real calendar date in strict YYYY-MM-DD format, got {args.check_by!r}"
+        )
     _validate_optional_clean_text(args.next_check, "--next-check")
     _validate_optional_clean_text(args.next_check_owner, "--next-check-owner")
     _validate_clean_text(args.next_check_cost, "--next-check-cost")
@@ -1042,6 +1051,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
         limits=limits,
         prediction=prediction,
         falsifier=falsifier,
+        check_by=args.check_by,
         next_check_desc=next_check_desc,
         next_check_owner=next_check_owner,
         next_check_cost=next_check_cost,
@@ -1087,6 +1097,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
                 "prediction": prediction,
                 "falsifier": falsifier,
                 "owner": args.owner,
+                **({"check_by": args.check_by} if args.check_by is not None else {}),
             },
             "next_checks": [
                 {
@@ -1195,6 +1206,7 @@ def _apply_revision(
     allow_redecision_after_adoption: bool,
     as_of_arg: str | None,
     insight_ref: str | None,
+    check_by: str | None = None,
     upgrade_to_0_2: bool,
     decision_receipt: dict[str, str] | None,
     adoption_receipt: dict[str, str] | None,
@@ -1218,6 +1230,11 @@ def _apply_revision(
     # P3-11: sanitize all CLI text/receipt arguments before touching disk.
     _validate_optional_clean_text(as_of_arg, "--as-of")
     _validate_optional_clean_text(insight_ref, "--insight-ref")
+    _validate_optional_clean_text(check_by, "--check-by")
+    if check_by is not None and pv._parse_iso_date(check_by) is None:
+        raise RecordError(
+            f"--check-by: must be a real calendar date in strict YYYY-MM-DD format, got {check_by!r}"
+        )
     for item in git_repos_raw or ():
         _validate_clean_text(item, "--git-repos")
     for oid in remove_settled:
@@ -1244,6 +1261,7 @@ def _apply_revision(
             adoption_receipt is not None,
             outcome_receipt is not None,
             insight_ref is not None,
+            check_by is not None,
             upgrade_to_0_2,
             bool(status_change_specs),
             bool(remove_settled),
@@ -1296,6 +1314,12 @@ def _apply_revision(
 
     if insight_ref is not None:
         updated["insight_ref"] = insight_ref
+
+    if check_by is not None:
+        exp_obj = updated.get("experiment")
+        if not isinstance(exp_obj, dict):
+            raise RecordError("baseline experiment is not an object")
+        exp_obj["check_by"] = check_by
 
     superseded_receipts: list[dict[str, Any]] = []
 
@@ -1581,6 +1605,177 @@ def _apply_revision(
     return _emit_result(result_payload, as_json=as_json)
 
 
+def _collect_due_candidate_files(paths: list[Path]) -> tuple[list[Path], int]:
+    """Walk files and directories without following symlinks; return (candidate_files, skipped_unreadable)."""
+    candidates: list[Path] = []
+    seen_files: set[tuple[int, int]] = set()
+    seen_dirs: set[tuple[int, int]] = set()
+    skipped_unreadable = 0
+
+    def _visit_dir(dir_path: Path) -> None:
+        nonlocal skipped_unreadable
+        try:
+            with os.scandir(dir_path) as it:
+                entries = sorted(it, key=lambda e: e.name)
+        except OSError:
+            skipped_unreadable += 1
+            return
+        for entry in entries:
+            try:
+                if entry.is_symlink():
+                    continue
+                st = entry.stat(follow_symlinks=False)
+            except OSError:
+                skipped_unreadable += 1
+                continue
+            if stat.S_ISDIR(st.st_mode):
+                key = (st.st_dev, st.st_ino)
+                if key not in seen_dirs:
+                    seen_dirs.add(key)
+                    _visit_dir(Path(entry.path))
+            elif stat.S_ISREG(st.st_mode):
+                if not entry.name.lower().endswith(".json"):
+                    continue
+                key = (st.st_dev, st.st_ino)
+                if key not in seen_files:
+                    seen_files.add(key)
+                    candidates.append(Path(entry.path))
+
+    for p in paths:
+        _validate_clean_path_arg(p, "PATH")
+        try:
+            st = os.lstat(p)
+        except OSError:
+            skipped_unreadable += 1
+            continue
+        if stat.S_ISLNK(st.st_mode):
+            continue
+        if stat.S_ISDIR(st.st_mode):
+            key = (st.st_dev, st.st_ino)
+            if key not in seen_dirs:
+                seen_dirs.add(key)
+                _visit_dir(p)
+        elif stat.S_ISREG(st.st_mode):
+            key = (st.st_dev, st.st_ino)
+            if key not in seen_files:
+                seen_files.add(key)
+                candidates.append(p)
+
+    return candidates, skipped_unreadable
+
+
+def _cmd_due(args: argparse.Namespace) -> int:
+    _validate_optional_clean_text(args.as_of, "--as-of")
+    if args.as_of is not None:
+        as_of_date = pv._parse_iso_date(args.as_of)
+        if as_of_date is None:
+            raise RecordError(
+                f"--as-of: must be a real calendar date in strict YYYY-MM-DD format, got {args.as_of!r}"
+            )
+        as_of_str = args.as_of
+    else:
+        as_of_date = _utc_now().date()
+        as_of_str = as_of_date.isoformat()
+
+    candidates, skipped_broken = _collect_due_candidate_files(list(args.paths))
+
+    latest_by_id: dict[str, tuple[datetime, Path, dict[str, Any]]] = {}
+
+    for candidate in candidates:
+        try:
+            data = pv.load_strict_json(candidate)
+        except (pv.StrictJSONError, OSError, UnicodeError, ValueError, RuntimeError):
+            skipped_broken += 1
+            continue
+
+        if not isinstance(data, dict):
+            continue
+        raw_schema = data.get("schema_version")
+        if not (isinstance(raw_schema, str) and raw_schema.startswith("pollard/")):
+            continue
+
+        report = pv.validate_record(data)
+        if not report.get("ok"):
+            skipped_broken += 1
+            continue
+
+        rec_id = data["id"]
+        as_of_dt = pv._parse_utc_rfc3339(data["as_of"])
+        if as_of_dt is None:
+            skipped_broken += 1
+            continue
+
+        prev = latest_by_id.get(rec_id)
+        if prev is None or as_of_dt > prev[0]:
+            latest_by_id[rec_id] = (as_of_dt, candidate, data)
+
+    due_items: list[dict[str, Any]] = []
+    missing_items: list[dict[str, Any]] = []
+
+    for rec_id in sorted(latest_by_id.keys()):
+        _, rec_path, rec = latest_by_id[rec_id]
+        if rec.get("decision") is None:
+            continue
+        if rec.get("outcome") != "UNKNOWN":
+            continue
+
+        exp = rec.get("experiment") or {}
+        check_by = exp.get("check_by")
+        entry = {
+            "id": rec["id"],
+            "owner": rec["owner"],
+            "question": rec["question"],
+            "check_by": check_by,
+            "falsifier": exp.get("falsifier", ""),
+            "path": str(rec_path),
+        }
+        if check_by is None:
+            missing_items.append(entry)
+        else:
+            check_by_date = pv._parse_iso_date(check_by)
+            if check_by_date is not None and check_by_date <= as_of_date:
+                due_items.append(entry)
+
+    due_items.sort(key=lambda item: (item["check_by"], item["id"], item["path"]))
+    missing_items.sort(key=lambda item: (item["id"], item["path"]))
+
+    payload: dict[str, Any] = {
+        "ok": True,
+        "command": "due",
+        "as_of": as_of_str,
+        "due": due_items,
+        "missing_check_by": missing_items,
+        "skipped_broken": skipped_broken,
+    }
+    if args.json:
+        print(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        print(
+            f"due (as of {as_of_str}): {len(due_items)} due, "
+            f"{len(missing_items)} missing check_by, "
+            f"{skipped_broken} broken record{'s' if skipped_broken != 1 else ''} skipped"
+        )
+        if due_items:
+            print(f"\nDue ({len(due_items)}):")
+            for item in due_items:
+                print(
+                    f"- {item['id']} | owner: {item['owner']} | "
+                    f"check_by: {item['check_by']} | path: {item['path']}"
+                )
+                print(f"  question: {item['question']}")
+                print(f"  falsifier: {item['falsifier']}")
+        if missing_items:
+            print(f"\nMissing check_by ({len(missing_items)}):")
+            for item in missing_items:
+                print(
+                    f"- {item['id']} | owner: {item['owner']} | "
+                    f"check_by: (none) | path: {item['path']}"
+                )
+                print(f"  question: {item['question']}")
+                print(f"  falsifier: {item['falsifier']}")
+    return 0
+
+
 def _extract_optional_group(
     args: argparse.Namespace,
     *,
@@ -1717,6 +1912,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--recommendation", default=None, help="Recommendation summary")
     p_init.add_argument("--prediction", default=None, help="Experiment prediction")
     p_init.add_argument("--falsifier", default=None, help="Concrete experiment falsifier")
+    p_init.add_argument(
+        "--check-by",
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="Optional outcome check date (strict YYYY-MM-DD) recorded in experiment.check_by",
+    )
     p_init.add_argument("--next-check", default=None, help="Initial next_checks[0].description")
     p_init.add_argument("--next-check-owner", default=None, help="Initial next_checks[0].owner role")
     p_init.add_argument("--next-check-cost", default="~2m local check", help="Initial next_checks[0].cost")
@@ -1777,6 +1978,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_rev.add_argument("--decision-status", default=None)
     p_rev.add_argument("--decision-authority", default=None)
     p_rev.add_argument("--decided-at", default=None)
+    p_rev.add_argument(
+        "--check-by",
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="Set or update experiment.check_by (strict YYYY-MM-DD, pollard/0.2)",
+    )
     p_rev.add_argument("--adoption-status", default=None, choices=sorted(pv.ADOPTION_STATUSES))
     p_rev.add_argument("--adoption-receipt-id", default=None)
     p_rev.add_argument("--adoption-evidence-ref", default=None)
@@ -1811,6 +2018,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_dec.add_argument("--authority", required=True, help="Decision authority role or system")
     p_dec.add_argument("--decided-at", default=None, help="RFC 3339 UTC timestamp (default: revision as_of)")
     p_dec.add_argument(
+        "--check-by",
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="Optional outcome check date (strict YYYY-MM-DD) recorded in experiment.check_by (pollard/0.2)",
+    )
+    p_dec.add_argument(
         "--allow-redecision-after-adoption",
         action="store_true",
         help="Explicitly allow decision.decided_at to postdate an existing adoption.observed_at",
@@ -1843,6 +2056,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_out.add_argument("--evidence-ref", required=True, help="Pinned evaluation/telemetry evidence reference")
     p_out.add_argument("--observed-at", default=None, help="RFC 3339 UTC timestamp (default: revision as_of)")
 
+    # due
+    p_due = subparsers.add_parser(
+        "due",
+        help="Read-only scan for decided records with UNKNOWN outcome that are due or missing check_by",
+    )
+    p_due.add_argument(
+        "paths",
+        nargs="+",
+        type=Path,
+        metavar="PATH",
+        help="One or more Pollard record files or folders to search (symlinks are not followed)",
+    )
+    p_due.add_argument(
+        "--as-of",
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="Cutoff date in strict YYYY-MM-DD format (default: today UTC)",
+    )
+    p_due.add_argument("--json", action="store_true", help="Emit machine-readable JSON result")
+
     return parser
 
 
@@ -1855,6 +2088,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.subcommand == "init":
             return _cmd_init(args)
+
+        if args.subcommand == "due":
+            return _cmd_due(args)
 
         if args.subcommand == "revise":
             decision = _extract_optional_group(
@@ -1898,6 +2134,7 @@ def main(argv: list[str] | None = None) -> int:
                 allow_redecision_after_adoption=args.allow_redecision_after_adoption,
                 as_of_arg=args.as_of,
                 insight_ref=args.insight_ref,
+                check_by=args.check_by,
                 upgrade_to_0_2=args.upgrade_to_0_2,
                 decision_receipt=decision,
                 adoption_receipt=adoption,
@@ -1932,6 +2169,7 @@ def main(argv: list[str] | None = None) -> int:
                 allow_redecision_after_adoption=args.allow_redecision_after_adoption,
                 as_of_arg=args.as_of,
                 insight_ref=args.insight_ref,
+                check_by=args.check_by,
                 upgrade_to_0_2=False,
                 decision_receipt=decision,
                 adoption_receipt=None,
@@ -1966,6 +2204,7 @@ def main(argv: list[str] | None = None) -> int:
                 allow_redecision_after_adoption=False,
                 as_of_arg=args.as_of,
                 insight_ref=args.insight_ref,
+                check_by=None,
                 upgrade_to_0_2=False,
                 decision_receipt=None,
                 adoption_receipt=adoption,
@@ -2000,6 +2239,7 @@ def main(argv: list[str] | None = None) -> int:
                 allow_redecision_after_adoption=False,
                 as_of_arg=args.as_of,
                 insight_ref=args.insight_ref,
+                check_by=None,
                 upgrade_to_0_2=False,
                 decision_receipt=None,
                 adoption_receipt=None,
