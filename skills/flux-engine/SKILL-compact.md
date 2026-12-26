@@ -280,17 +280,17 @@ Read `phases/launch.md` for the full launch protocol. The launch phase respects 
 
 ## Phase 3: Synthesize
 
-Read `phases/synthesize.md` for the full synthesis protocol. Delegation follows the Synthesis Delegation contract (`docs/spec/contracts/synthesis-delegation.md`): pass `SYNTHESIS_PROTOCOL_VERSION=1.0`; if intersynth is unavailable, run the degraded host fallback (Step 3.2a) — never fail silently. The synthesis phase respects `MODE`:
+Read `phases/synthesize.md` for the full synthesis protocol. Delegation follows the Synthesis Delegation contract (`docs/spec/contracts/synthesis-delegation.md`): pass `SYNTHESIS_PROTOCOL_VERSION=1.0`; if the synthesis agent is unavailable, run the degraded host fallback (Step 3.2a) — never fail silently. The synthesis phase respects `MODE`:
 
 **[review mode]**:
 - Collect all agent outputs from OUTPUT_DIR
-- Delegate to `intersynth:synthesize-review`
+- Delegate to `pollard:synthesize-review`
 - Score findings (P0-P3), compute verdict
 - Create beads from P0/P1 findings
 - Silent knowledge compounding
 
 **[research mode]**:
-- Delegate to `intersynth:synthesize-research`
+- Delegate to `pollard:synthesize-research`
 - Merge findings with source attribution, rank sources
 - Write `{OUTPUT_DIR}/synthesis.md`
 - Skip: bead creation, knowledge compounding
