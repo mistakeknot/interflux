@@ -529,3 +529,30 @@ def _load_hook(name):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+# Examples kept from the removed import scanner, which used to cross-check the hook with Gitleaks.
+@pytest.mark.parametrize("text", [
+    "sk_" + "test_" + "A1b2C3d4E5f6G7h8I9j0",
+    "rk_" + "live_" + "A1b2C3d4E5f6G7h8I9j0",
+    "xox" + "p-123456789012-abcdefghijkl",
+    f"The key {AWS_KEY}, rotated.",
+    json.dumps({"k": SLACK_TOKEN}),
+    f"https://x.test/?t={STRIPE_KEY}&u=1",
+    JWT + ". Next",
+    f'"{JWT}"',
+    "token-" + JWT,
+])
+def test_more_secret_shapes_are_scrubbed(text):
+    scrubbed = hook_filter(text)
+    assert MARKER in scrubbed and hook_filter(scrubbed) == scrubbed
+    for secret in (AWS_KEY, SLACK_TOKEN, STRIPE_KEY, JWT, "A1b2C3d4E5f6G7h8I9j0", "abcdefghijkl"):
+        assert secret not in scrubbed
+
+
+@pytest.mark.parametrize("text", [
+    "A" + AWS_KEY + "B", "x-" + AWS_KEY, "pre_" + STRIPE_KEY, "Z" + GOOGLE_KEY,
+    JWT + ".extra", "a." + JWT, JWT + "=", MARKER, "no secret here", "AKIA1234",
+])
+def test_more_lookalikes_are_left_alone(text):
+    assert hook_filter(text) == text
