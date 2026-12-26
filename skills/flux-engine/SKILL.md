@@ -1,6 +1,6 @@
 ---
 name: flux-engine
-description: Invoked from /flux-drive or /flux-research — runs multi-agent triage, dispatch, synthesis. Internal engine; users invoke via slash commands.
+description: Internal engine for /flux-drive and /flux-research; runs triage, dispatch, and synthesis.
 ---
 
 # Flux Drive — Intelligent Multi-Agent Review & Research

@@ -1,6 +1,6 @@
 ---
 name: flux-melange-engine
-description: Invoked from /flux-melange — runs a goal-seeking, multi-round review loop. A single append-only HEAT LEDGER is threaded between rounds; each round's targeting (DEEPEN/FUSE/STEER-WIDE/PROBE-DISAGREEMENT) is computed from the prior round's findings, lenses fuse into hybrid intersection-detectors, findings score on Novelty/Risk/Taste, and synthesis surfaces the spice. Internal engine; users invoke via the slash command.
+description: Internal engine for /flux-melange; runs closed-loop heat-ledger review and lens fusion.
 ---
 
 # Flux-Melange — Goal-Seeking Spice-Loop Review Engine
