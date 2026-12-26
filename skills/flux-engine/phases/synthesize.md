@@ -43,6 +43,17 @@ Then skip to **Step 3.2**.
 
 Report validation results to user: "5/6 agents returned valid Findings Index, 1 foreign skipped, 0 failed"
 
+### Sensitive files: never say "safe" [review only]
+
+No review can vouch for ship-class inputs (SKILL.md Step 1.2a), least of all when a reviewer failed without anyone noticing. So for these inputs, in **every** run, whoever finished:
+
+1. **Wording.** Wherever you would show the user the verdict `safe`, write `no blocking problems found`. This covers the synthesizer's return value, the report and `summary.md`. Leave out its `Gate:` line too. Other verdicts stay as they are, and `findings.json` keeps its machine-readable `verdict`.
+2. **Status line.** Start `summary.md` and everything you show from Step 3.2 on with this line, below the degraded-synthesis label if there is one. Fill it in from your own Step 3.1 check:
+   ```
+   **Not a safety sign-off.** Finished: {launched agents whose file is Valid}. Did not finish: {all other launched agents, or "none"}.
+   ```
+   If `fd-safety` was not launched, list it under "Did not finish" as well.
+
 ### Step 3.2: Delegate to Synthesis Subagent
 
 **Do NOT read agent output files yourself.** Delegate ALL collection, validation, deduplication, and verdict writing to a synthesis subagent. This keeps agent prose entirely out of the host context.
@@ -104,7 +115,7 @@ If the config file doesn't exist or parsing fails, omit `LORENZEN_CONFIG` — sy
 The synthesis agent handles validation, collection, deduplication, move validation, discourse health, verdict writing, and report generation. It writes `{OUTPUT_DIR}/summary.md` and `{OUTPUT_DIR}/findings.json`, then returns a compact ~15-line summary.
 
 After the synthesis subagent returns:
-1. Its return value is the compact summary (~10-15 lines) — display this immediately
+1. Its return value is the compact summary (~10-15 lines) — display this immediately. For ship-class inputs, first apply § Sensitive files to it and to `summary.md`
 2. Read `{OUTPUT_DIR}/summary.md` for the full report to present to the user
 3. The host agent never touched any individual agent output file
 4. Optionally run the diagnostic script for standalone health output:
@@ -435,7 +446,7 @@ Present the synthesis report using this exact structure. Fill in each section fr
 ```markdown
 ## Flux Drive Review — {INPUT_STEM}
 
-**Reviewed**: {YYYY-MM-DD} | **Agents**: {N launched}, {M completed} | **Verdict**: {safe|needs-changes|risky}
+**Reviewed**: {YYYY-MM-DD} | **Agents**: {N launched}, {M completed} | **Verdict**: {safe|needs-changes|risky; for ship-class inputs, "no blocking problems found" instead of "safe"}
 [If early stop:] *(Stage 1 only — {K} agents skipped as unnecessary)*
 
 ### Verdict Summary
@@ -496,7 +507,7 @@ See `phases/slicing.md` → Slicing Report Template for the full table format an
 **After the report**, suggest next steps based on the verdict:
 - **risky**: "Consider addressing P0 findings before proceeding. Run `/clavain:resolve` to auto-fix."
 - **needs-changes**: "Review P1 findings. Run `/pollard:flux-drive` again after changes to verify."
-- **safe**: "No blocking issues found. Individual reports available for detailed review."
+- **safe**: "No blocking issues found. Individual reports available for detailed review." For ship-class inputs, add: "This is not a safety sign-off."
 
 ### Step 3.6: Create Beads from Findings [review only]
 

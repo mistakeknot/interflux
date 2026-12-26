@@ -140,6 +140,7 @@ Token estimates: economy ≈ TRACK_COUNT × 80k, balanced ≈ TRACK_COUNT × 100
 ## Step 5: Report
 
 ```
+{ship-class targets: the "Not a safety sign-off" line from Step 4}
 Multi-track review complete for: {INPUT_PATH}
 Tracks: {TRACK_COUNT} ({triage_reason})
 

@@ -157,8 +157,10 @@ For flux-drive reviews, the orchestrator reads:
 
 ## Error Stub Format
 
-When an agent fails after retry:
+When an agent fails after retry, write this to `{agent-name}.{RUN_UUID}.md`. Without the first line, synthesis would skip the file as foreign and not report the failure.
 ```
+<!-- run-uuid: {RUN_UUID} -->
+
 ### Findings Index
 Verdict: error
 
