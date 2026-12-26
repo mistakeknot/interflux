@@ -89,24 +89,6 @@ For each selected agent:
 
 ---
 
-## Step 2.1e: Trust Multiplier (intertrust feedback) [review only]
-
-**Activates when:** lib-trust.sh found in plugin cache.
-
-```bash
-TRUST_PLUGIN=$(find ~/.claude/plugins/cache -path "*/intertrust/*/hooks/lib-trust.sh" 2>/dev/null | head -1)
-[[ -z "$TRUST_PLUGIN" ]] && TRUST_PLUGIN=$(find ~/.claude/plugins/cache -path "*/interspect/*/hooks/lib-trust.sh" 2>/dev/null | head -1)
-if [[ -n "$TRUST_PLUGIN" ]]; then
-    source "$TRUST_PLUGIN"
-    PROJECT=$(_trust_project_name)
-    TRUST_SCORES=$(_trust_scores_batch "$PROJECT")
-fi
-```
-
-Multiply each agent's raw triage score by its trust score. No trust data → use 1.0. Safety floors: fd-safety and fd-correctness never below sonnet regardless of trust score.
-
----
-
 ## Step 2.2a: Research Context Dispatch [review only, between stages]
 
 **Activates when:** Stage 1 findings reference uncertain external patterns.

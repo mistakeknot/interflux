@@ -14,13 +14,13 @@ Multi-agent review and research engine for Claude Code. Companion plugin for [Cl
 | Version | See `.claude-plugin/plugin.json` (currently 0.2.x) |
 | Namespace | `pollard:` |
 | Manifest | `.claude-plugin/plugin.json` |
-| Components | 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 12 commands (incl. pollard), 15 skills (6 canonical aleph-* + pollard-brief + 8 legacy compatibility skills), 2 MCP servers (interdeep [opt-in], exa), 2 hooks |
+| Components | 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 12 commands (incl. pollard), 18 skills (4 primary Pollard skills + 3 internal flux engines + 11 forwarding compatibility skills), 2 MCP servers (interdeep [opt-in], exa), 2 hooks |
 | Spec | flux-drive-spec 1.0.0 — 8 documents in `docs/spec/` |
 | License | MIT |
 
 ### Release Workflow
 
-- Run `scripts/bump-version.sh <version>` (or `/interpub:release <version>` in Claude Code) for any released changes.
+- Run `scripts/bump-version.sh <version>` (or `ic publish`) for any released changes.
 - It updates `.claude-plugin/plugin.json`, `infra/marketplace/.claude-plugin/marketplace.json`, and discovered versioned artifacts.
 - The command commits and pushes both plugin and marketplace repos atomically.
 - Use patch bumps for routine user-facing updates (`0.2.x -> 0.2.x+1`).
@@ -393,8 +393,8 @@ Key test suites in `tests/structural/`:
 # Component counts
 ls agents/review/*.md | wc -l         # Should be 12
 ls agents/research/*.md | wc -l       # Should be 5
-ls commands/*.md | wc -l              # Should be 8
-ls skills/*/SKILL.md | wc -l          # Should be 3 (flux-engine, flux-melange-engine, flux-review-engine; flux-research skill removed in v0.2.61)
+ls commands/*.md | wc -l              # Should be 12
+ls skills/*/SKILL.md | wc -l          # Should be 18 (4 primary Pollard skills + 3 internal flux engines + 11 forwarding compatibility skills)
 
 # Domain profiles
 ls config/flux-drive/domains/*.md | wc -l  # Should be 11

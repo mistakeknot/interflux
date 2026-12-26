@@ -95,11 +95,9 @@ _trace_contracts_verify_consumer() {
     case "$consumer_lower" in
         *clavain*) search_paths+=("$root/os/clavain") ;;
         *autarch*) search_paths+=("$root/apps/autarch") ;;
-        *interlock*) search_paths+=("$root/interverse/interlock") ;;
         *interspect*) search_paths+=("$root/interverse/interspect") ;;
         *pollard*) search_paths+=("$root/interverse/interflux") ;;
         *interwatch*) search_paths+=("$root/interverse/interwatch") ;;
-        *intermap*) search_paths+=("$root/interverse/intermap") ;;
         *) search_paths+=("$root/interverse/$consumer_lower" "$root/os/$consumer_lower" "$root/apps/$consumer_lower") ;;
     esac
 

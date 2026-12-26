@@ -16,13 +16,13 @@ Get a quick second opinion from the other AI.
 
 ## Execution
 
-Load the `pollard:interpeer-engine` (`interpeer-engine`) skill and follow its workflow.
+Load the `pollard:pollard-peer` skill in `peer` mode (read `skills/pollard-peer/modes/peer.md`; full guide at `skills/interpeer-engine/GUIDE.md`) and follow its workflow.
 
-*(Compatibility shim: `/interpeer:interpeer` remains valid while the standalone `interpeer` plugin is installed.)*
+*(Compatibility shims: `pollard:interpeer-engine` forwards here, and `/interpeer:interpeer` remains valid while the standalone `interpeer` plugin is installed.)*
 
 ## Escalation
 
-If the user wants deeper review, switch modes within `interpeer-engine`:
+If the user wants deeper review, switch sub-modes within `pollard:pollard-peer` (`peer` mode):
 - **"go deeper"** or **"use Oracle"** → Switch to `deep` mode
 - **"get consensus"** or **"council"** → Switch to `council` mode
 - **"what do they disagree on?"** → Switch to `mine` mode

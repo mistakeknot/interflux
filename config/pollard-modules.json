@@ -18,8 +18,12 @@
         {
           "name": "agent-native-architecture",
           "path": "./skills/agent-native-architecture",
+          "guide_path": "./skills/agent-native-architecture/GUIDE.md",
           "compact_path": "./skills/agent-native-architecture/SKILL-compact.md",
           "manifest_path": null,
+          "canonical_skill": "pollard:pollard-review",
+          "canonical_mode": "agent-native",
+          "canonical_skill_path": "./skills/pollard-review/modes/agent-native.md",
           "legacy_invocation": "/intercraft:agent-native-architecture",
           "canonical_invocation": "/pollard:agent-native-architecture",
           "planned_pollard_invocation": "/pollard:agent-native-architecture"
@@ -58,8 +62,12 @@
         {
           "name": "intertrace",
           "path": "./skills/intertrace",
+          "guide_path": "./skills/intertrace/GUIDE.md",
           "compact_path": null,
           "manifest_path": null,
+          "canonical_skill": "pollard:pollard-review",
+          "canonical_mode": "trace",
+          "canonical_skill_path": "./skills/pollard-review/modes/trace.md",
           "legacy_invocation": "/intertrace:intertrace",
           "canonical_invocation": "/pollard:intertrace",
           "planned_pollard_invocation": "/pollard:intertrace"
@@ -94,8 +102,12 @@
         {
           "name": "dialectic",
           "path": "./skills/dialectic",
+          "guide_path": "./skills/dialectic/GUIDE.md",
           "compact_path": "./skills/dialectic/SKILL-compact.md",
           "manifest_path": "./skills/dialectic/.skill-compact-manifest.json",
+          "canonical_skill": "pollard:pollard-peer",
+          "canonical_mode": "dialectic",
+          "canonical_skill_path": "./skills/pollard-peer/modes/dialectic.md",
           "legacy_invocation": "/intermonk:dialectic",
           "canonical_invocation": "/pollard:dialectic",
           "planned_pollard_invocation": "/pollard:dialectic"
@@ -118,10 +130,14 @@
         {
           "name": "interpeer-engine",
           "path": "./skills/interpeer-engine",
+          "guide_path": "./skills/interpeer-engine/GUIDE.md",
           "compact_path": "./skills/interpeer-engine/SKILL-compact.md",
           "manifest_path": null,
+          "canonical_skill": "pollard:pollard-peer",
+          "canonical_mode": "peer",
+          "canonical_skill_path": "./skills/pollard-peer/modes/peer.md",
           "legacy_invocation": "interpeer:interpeer",
-          "legacy_note": "Standalone interpeer placed the engine at skills/interpeer, colliding with commands/interpeer.md so interpeer:interpeer-engine did not resolve; canonical skills/interpeer-engine resolves directly as pollard:interpeer-engine.",
+          "legacy_note": "Standalone interpeer placed the engine at skills/interpeer, colliding with commands/interpeer.md so interpeer:interpeer-engine did not resolve; canonical skills/interpeer-engine forwards to pollard:pollard-peer (peer mode) while keeping its long guide at GUIDE.md.",
           "canonical_invocation": "pollard:interpeer-engine",
           "planned_pollard_invocation": "pollard:interpeer-engine"
         }
@@ -170,8 +186,12 @@
         {
           "name": "deep-research",
           "path": "./skills/deep-research",
+          "guide_path": "./skills/deep-research/GUIDE.md",
           "compact_path": null,
           "manifest_path": null,
+          "canonical_skill": "pollard:pollard-research",
+          "canonical_mode": null,
+          "canonical_skill_path": "./skills/pollard-research/SKILL.md",
           "legacy_invocation": "/interdeep:deep-research",
           "canonical_invocation": "/pollard:deep-research",
           "planned_pollard_invocation": "/pollard:deep-research"
