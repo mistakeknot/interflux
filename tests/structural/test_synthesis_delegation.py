@@ -18,6 +18,7 @@ Self-contained: reads files by path, no dependency on the shared structural
 fixtures (which currently target an older skill layout).
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -28,13 +29,13 @@ SPEC_SYNTH = REPO / "docs" / "spec" / "core" / "synthesis.md"
 README = REPO / "docs" / "spec" / "README.md"
 
 PROTOCOL_VERSION = "1.0"
-DEGRADED_LABEL = "degraded synthesis — intersynth unavailable"
+DEGRADED_LABEL = "degraded synthesis — synthesizer unavailable"
 
 
 def _call_site_params(text: str, agent: str) -> set[str]:
-    """Extract KEY=... param names from a `Task(intersynth:<agent>)` prompt block."""
+    """Extract KEY=... param names from a `Task(pollard:<agent>)` prompt block."""
     # Find the fenced block that contains the Task() invocation for this agent.
-    marker = f"Task(intersynth:{agent})"
+    marker = f"Task(pollard:{agent})"
     idx = text.index(marker)
     block = text[idx : text.index("```", idx)]
     # Param lines look like `    KEY=...` or `    KEY="..."`.
@@ -45,6 +46,16 @@ def _call_site_params(text: str, agent: str) -> set[str]:
 def test_files_exist():
     for p in (CONTRACT, PHASE, SPEC_SYNTH, README):
         assert p.exists(), f"missing {p}"
+
+
+def test_every_launched_synthesizer_ships_with_this_plugin():
+    """Calling another plugin's agent degrades every review once that plugin is gone."""
+    manifest = json.loads((REPO / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    shipped = {f"{manifest['name']}:{Path(a).stem}" for a in manifest["agents"]}
+    engine = [PHASE, PHASE.parents[1] / "SKILL.md", PHASE.parents[1] / "SKILL-compact.md"]
+    launched = {n for f in engine for n in re.findall(r"[a-z]+:synthesize-[a-z]+", f.read_text(encoding="utf-8"))}
+    assert launched == {"pollard:synthesize-review", "pollard:synthesize-research"}
+    assert launched <= shipped, f"not shipped here: {launched - shipped}"
 
 
 def test_contract_registered_in_readme():

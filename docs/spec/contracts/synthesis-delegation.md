@@ -12,11 +12,11 @@ synthesis work to the synthesizer so that individual agent prose never enters th
 host context — the host reads only the synthesizer's compact return string and
 the report file it writes.
 
-In the interflux reference implementation, the synthesizer is the intersynth
-plugin (`intersynth:synthesize-review` for review mode,
-`intersynth:synthesize-research` for research mode). intersynth is a **separate
-plugin with an independent lifecycle**, so this delegation is a cross-plugin
-contract, not an internal function call. This document is the single source of
+In this reference implementation, the synthesizer is one of the plugin's own
+agents (`pollard:synthesize-review` for review mode,
+`pollard:synthesize-research` for research mode). They came from the former
+`intersynth` plugin. The delegation still crosses a process boundary: the agent
+can be missing, fail or answer in another version, so it stays a contract. This document is the single source of
 truth for the delegation interface: the input parameters the host passes, the
 output artifacts the synthesizer writes, the shape of the return string, the
 protocol version that travels with both, and the **mandatory host-side fallback**
@@ -48,8 +48,8 @@ The host knows which major version it expects. If the synthesizer echoes a
 back to degraded synthesis (see *Failure & Fallback Behavior*), because the
 output schema can no longer be assumed.
 
-> **Why decoupled:** interflux and intersynth ship independently and can be at
-> different plugin versions in the same install. The protocol version is the only
+> **Why decoupled:** a host session can hold an older copy of the instructions
+> than of the agents, or use another synthesizer. The protocol version is the only
 > reliable compatibility signal between them — exactly as flux-drive-spec is
 > independent of interflux's version (see [README.md](../README.md) § Versioning).
 
@@ -67,7 +67,7 @@ re-declaring parameters.
 | `OUTPUT_DIR` | REQUIRED | path | — | Directory containing the agent output `.md` files. |
 | `VERDICT_LIB` | REQUIRED | path \| `auto` | `auto` | Path to `lib-verdict.sh`, or `auto` to resolve from the synthesizer's plugin root. |
 
-#### Review mode (`intersynth:synthesize-review`)
+#### Review mode (`pollard:synthesize-review`)
 
 | Parameter | Req | Type | Default | Description |
 |-----------|-----|------|---------|-------------|
@@ -77,7 +77,7 @@ re-declaring parameters.
 | `FINDINGS_TIMELINE` | OPTIONAL | path | — | `peer-findings.jsonl` for dedup attribution and the Findings Timeline section. |
 | `LORENZEN_CONFIG` | OPTIONAL | JSON | — | Dialogue-game config for move validation. Omitting it disables move validation. |
 
-#### Research mode (`intersynth:synthesize-research`)
+#### Research mode (`pollard:synthesize-research`)
 
 | Parameter | Req | Type | Default | Description |
 |-----------|-----|------|---------|-------------|
@@ -86,7 +86,7 @@ re-declaring parameters.
 | `ESTIMATED_DEPTH` | REQUIRED | enum | — | `quick`, `standard`, or `deep`. |
 
 > **PROTECTED_PATHS note:** `PROTECTED_PATHS` is documented by the review
-> synthesizer (`intersynth/agents/synthesize-review.md`) and MUST be passed by the
+> synthesizer (`agents/modules/synthesize-review.md`) and MUST be passed by the
 > host review call site even when empty, so the documented contract and the wire
 > agree. (This contract resolves a prior drift where it was documented but not
 > passed.)
@@ -180,7 +180,7 @@ reduced mode:
    begin with the line:
 
    ```
-   degraded synthesis — intersynth unavailable
+   degraded synthesis — synthesizer unavailable
    ```
 
    so the degraded path is never silent.
@@ -220,8 +220,8 @@ the fallback exists.
   fallback are documented there.
 - **Echo sites:** `skills/flux-engine/SKILL.md` (Phase 3) and
   `skills/flux-engine/SKILL-compact.md` (Phase 3) name the delegation targets.
-- **Synthesizer agents (intersynth):** `agents/synthesize-review.md`,
-  `agents/synthesize-research.md`. Their Input Contract sections reference this
+- **Synthesizer agents:** `agents/modules/synthesize-review.md`,
+  `agents/modules/synthesize-research.md`. Their Input Contract sections reference this
   document.
 - **Structured output schema:** [core/synthesis.md](../core/synthesis.md) Step 6
   (findings.json) and Step 7 (summary.md).
@@ -243,7 +243,7 @@ An implementation conforming to this specification:
 - **MUST** echo `Protocol: {version}` as the first line of the return string.
 - **MUST** implement the degraded host fallback when the synthesizer is absent,
   errors, produces no output file, or echoes a mismatched major version.
-- **MUST** label degraded output with `degraded synthesis — intersynth
+- **MUST** label degraded output with `degraded synthesis — synthesizer
   unavailable` in both the report file and the user-facing summary.
 - **SHOULD** include the verdict and headline counts in the return string.
 - **SHOULD** treat a minor protocol-version mismatch (same major) as compatible.

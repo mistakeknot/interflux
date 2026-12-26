@@ -47,12 +47,12 @@ Report validation results to user: "5/6 agents returned valid Findings Index, 1 
 
 **Do NOT read agent output files yourself.** Delegate ALL collection, validation, deduplication, and verdict writing to a synthesis subagent. This keeps agent prose entirely out of the host context.
 
-This delegation is governed by the **Synthesis Delegation contract** (`docs/spec/contracts/synthesis-delegation.md`). Every call carries `SYNTHESIS_PROTOCOL_VERSION=1.0`; the synthesizer echoes `Protocol: 1.0` as the first line of its return string. If intersynth is unavailable, errors, writes no output file, or echoes a mismatched major version, run the **degraded host fallback** in Step 3.2a instead — never fail silently.
+This delegation is governed by the **Synthesis Delegation contract** (`docs/spec/contracts/synthesis-delegation.md`). Every call carries `SYNTHESIS_PROTOCOL_VERSION=1.0`; the synthesizer echoes `Protocol: 1.0` as the first line of its return string. If the synthesis agent is unavailable, errors, writes no output file, or echoes a mismatched major version, run the **degraded host fallback** in Step 3.2a instead — never fail silently.
 
-**[research mode]**: Launch the **intersynth research synthesis agent**:
+**[research mode]**: Launch the **research synthesis agent**:
 
 ```
-Task(intersynth:synthesize-research):
+Task(pollard:synthesize-research):
   prompt: |
     SYNTHESIS_PROTOCOL_VERSION=1.0
     OUTPUT_DIR={OUTPUT_DIR}
@@ -62,7 +62,7 @@ Task(intersynth:synthesize-research):
     ESTIMATED_DEPTH={estimated_depth}
 ```
 
-The intersynth agent reads all research agent output files, merges findings with source attribution, ranks sources, writes verdicts, and returns a compact answer. It writes `{OUTPUT_DIR}/synthesis.md`.
+The synthesis agent reads all research agent output files, merges findings with source attribution, ranks sources, writes verdicts, and returns a compact answer. It writes `{OUTPUT_DIR}/synthesis.md`.
 
 After the synthesis subagent returns:
 1. Its return value is the compact answer (~5-10 lines) — display this immediately as the quick answer
@@ -70,10 +70,10 @@ After the synthesis subagent returns:
 3. The host agent never touched any individual agent output file
 4. Skip to **Step 3.5-research** (present research output)
 
-**[review mode]**: Launch the **intersynth review synthesis agent**:
+**[review mode]**: Launch the **review synthesis agent**:
 
 ```
-Task(intersynth:synthesize-review):
+Task(pollard:synthesize-review):
   prompt: |
     SYNTHESIS_PROTOCOL_VERSION=1.0
     OUTPUT_DIR={OUTPUT_DIR}
@@ -101,7 +101,7 @@ print(json.dumps(flat))
 ```
 If the config file doesn't exist or parsing fails, omit `LORENZEN_CONFIG` — synthesis proceeds without move validation.
 
-The intersynth agent handles validation, collection, deduplication, move validation, discourse health, verdict writing, and report generation. It writes `{OUTPUT_DIR}/summary.md` and `{OUTPUT_DIR}/findings.json`, then returns a compact ~15-line summary.
+The synthesis agent handles validation, collection, deduplication, move validation, discourse health, verdict writing, and report generation. It writes `{OUTPUT_DIR}/summary.md` and `{OUTPUT_DIR}/findings.json`, then returns a compact ~15-line summary.
 
 After the synthesis subagent returns:
 1. Its return value is the compact summary (~10-15 lines) — display this immediately
@@ -113,9 +113,9 @@ After the synthesis subagent returns:
    ```
    This produces `discourse-health.json` as a convenience artifact. The canonical health data is already in findings.json.
 
-### Step 3.2a: Degraded Host Fallback (intersynth unavailable)
+### Step 3.2a: Degraded Host Fallback (synthesizer unavailable)
 
-Per the Synthesis Delegation contract (`docs/spec/contracts/synthesis-delegation.md`), the synthesizer is REQUIRED for full-fidelity synthesis but MUST NOT be a hard dependency. If detection fires — the Task reports an unknown agent (intersynth not installed), the Task errors/times out, the expected report file (`summary.md` / `synthesis.md`) or `findings.json` was not written, or the returned `Protocol:` **major** version differs from `1` — perform synthesis yourself in degraded mode:
+Per the Synthesis Delegation contract (`docs/spec/contracts/synthesis-delegation.md`), the synthesizer is REQUIRED for full-fidelity synthesis but MUST NOT be a hard dependency. If detection fires — the Task reports an unknown agent, the Task errors/times out, the expected report file (`summary.md` / `synthesis.md`) or `findings.json` was not written, or the returned `Protocol:` **major** version differs from `1` — perform synthesis yourself in degraded mode:
 
 1. **Read indexes only.** For each valid agent output, read the Findings Index (≤30 lines/agent per Step 2 / `docs/spec/core/synthesis.md` Step 2). This is the ONLY situation in which the host reads agent files directly.
 2. **Deduplicate** by `section + title` and count convergence (basic rules, `synthesis.md` spec Step 3).
@@ -123,7 +123,7 @@ Per the Synthesis Delegation contract (`docs/spec/contracts/synthesis-delegation
 4. **Write minimal outputs.** Review mode: `{OUTPUT_DIR}/summary.md` + `{OUTPUT_DIR}/findings.json` (stamped `"synthesis_protocol_version": "1.0"`). Research mode: `{OUTPUT_DIR}/synthesis.md`.
 5. **Label it.** Both the report file and the user-facing summary MUST begin with:
    ```
-   degraded synthesis — intersynth unavailable
+   degraded synthesis — synthesizer unavailable
    ```
 
 The degraded path **deliberately drops the discourse layer** (reactions, Lorenzen move validation, stemma, sycophancy, DWSQ, diverse perspectives) — those are synthesizer-only. The core verdict and headline findings are preserved. Then continue at Step 3.4 (review) / Step 3.5-research (research).
