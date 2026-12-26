@@ -225,21 +225,27 @@ def test_consolidated_mode_files_preserve_required_tokens(rel_path: str, tokens:
         assert token in text, f"{rel_path} missing required token {token!r}"
 
 
+# Each job the skill covers, in the plain words an agent would match on:
+# several reviewers, large targets, cross-module gap tracing, agent parity.
+PLAIN_REVIEW_ANCHORS = (
+    "several specialist reviewers",
+    "large change",
+    "new event or changed contract",
+    "ai agents can do what users can",
+)
+
+
 def _pollard_review_routing_violations(desc: str) -> list[str]:
     """Validate pollard-review description boundaries and conciseness."""
     violations: list[str] = []
     if len(desc) > 240:
         violations.append(f"description exceeds 240 chars ({len(desc)})")
     lower = desc.lower()
-    if not ("several reviewers" in lower or "multi-reviewer" in lower):
-        violations.append("missing multi-reviewer / several reviewers anchor")
-    if not ("large changes" in lower or "large diffs" in lower):
-        violations.append("missing large changes / large diffs anchor")
     if "small pr" not in lower:
         violations.append("must exclude small PRs (belongs to code-review-discipline)")
     if "review comment" not in lower:
         violations.append("must exclude answering review comments")
-    for anchor in ("melange", "tracing", "agent-native"):
+    for anchor in PLAIN_REVIEW_ANCHORS:
         if anchor not in lower:
             violations.append(f"missing routing anchor {anchor!r}")
     return violations
@@ -257,6 +263,12 @@ def test_pollard_review_routing_description_and_planted_inversions():
     violations = _pollard_review_routing_violations(no_small_pr_guard)
     assert any("small pr" in v.lower() for v in violations)
     assert any("review comment" in v.lower() for v in violations)
+
+    for anchor in PLAIN_REVIEW_ANCHORS:
+        without = re.sub(re.escape(anchor), "", desc, flags=re.IGNORECASE)
+        assert _pollard_review_routing_violations(without) == [
+            f"missing routing anchor {anchor!r}"
+        ]
 
     overlong = desc + " " + ("x" * 40)
     assert any("240" in v for v in _pollard_review_routing_violations(overlong))
