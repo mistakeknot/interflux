@@ -113,12 +113,13 @@ model_discovery:
   # They still require qualification (shadow runs) before production dispatch.
   auto_qualify: false          # if true, skip qualification and dispatch immediately (not recommended)
 
-# Challenger slot — allows unqualified/auto-qualified models into real reviews
+# Challenger slot — offline FluxBench evaluation thresholds (saved results only;
+# challengers do not run in live reviews)
 challenger:
-  enabled: true
-  slots: 1                    # Integer, 0 to disable
-  pre_inclusion_runs: 2       # Synthetic fixture runs before real dispatch
-  promotion_threshold: 10     # Minimum real runs before evaluation
+  enabled: false
+  slots: 0                    # Live challenger dispatch disabled (0 = no live slots)
+  pre_inclusion_runs: 2       # Fixture runs required before FluxBench challenger selection
+  promotion_threshold: 10     # Minimum saved runs before evaluation
   early_exit_margin: 0.20     # Fast-track at run 5 if passing by this margin
   stale_threshold: 20         # Reject after this many runs without passing
   safety_exclusions:           # Roles challenger can never fill

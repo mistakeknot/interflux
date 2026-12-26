@@ -1,7 +1,7 @@
 {
   "name": "pollard",
-  "version": "0.5.0",
-  "description": "Multi-agent review and research with scored triage, domain detection, content slicing, intermediate finding sharing, knowledge injection, brief-first Pollard workflow, and lazy-loaded Pollard modules. 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 12 commands (incl. pollard, flux-melange, agent-native-audit, interpeer, research), 15 skills (6 canonical aleph-* + pollard-brief + 8 legacy compatibility skills), 3 MCP servers (interdeep [opt-in], exa, openrouter-dispatch). Companion plugin for Clavain.",
+  "version": "0.6.0",
+  "description": "Multi-agent review and research with scored triage, domain detection, content slicing, intermediate finding sharing, knowledge injection, brief-first Pollard workflow, and lazy-loaded Pollard modules. 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 12 commands (incl. pollard, flux-melange, agent-native-audit, interpeer, research), 15 skills (6 canonical aleph-* + pollard-brief + 8 legacy compatibility skills), 2 MCP servers (interdeep [opt-in], exa). Companion plugin for Clavain.",
   "author": {
     "name": "mistakeknot"
   },
@@ -101,17 +101,6 @@
       "args": [],
       "env": {
         "EXA_API_KEY": "${EXA_API_KEY}"
-      }
-    },
-    "openrouter-dispatch": {
-      "type": "stdio",
-      "command": "${CLAUDE_PLUGIN_ROOT}/scripts/launch-openrouter.sh",
-      "args": [],
-      "env": {
-        "OPENROUTER_ALLOW_PAID_DISPATCH": "${OPENROUTER_ALLOW_PAID_DISPATCH}",
-        "OPENROUTER_API_KEY": "${OPENROUTER_API_KEY}",
-        "OPENROUTER_RATE_LIMIT": "20",
-        "OPENROUTER_SPEND_CEILING_USD": "${OPENROUTER_SPEND_CEILING_USD}"
       }
     }
   }

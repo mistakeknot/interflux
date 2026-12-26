@@ -179,8 +179,8 @@ def test_manifests_mcp_ordering_counts_and_zero_collisions():
     assert len(plugin["agents"]) == 26
     assert len(plugin["commands"]) == 12
     assert len(plugin["skills"]) == 15
-    assert list(plugin["mcpServers"].keys()) == ["interdeep", "exa", "openrouter-dispatch"]
-    assert list(kimi["mcpServers"].keys()) == ["interdeep", "exa", "openrouter-dispatch"]
+    assert list(plugin["mcpServers"].keys()) == ["interdeep", "exa"]
+    assert list(kimi["mcpServers"].keys()) == ["interdeep", "exa"]
 
     # interdeep entry is cleanly isolated before exa and passes opt-in env
     assert plugin["mcpServers"]["interdeep"]["command"] == "${CLAUDE_PLUGIN_ROOT}/scripts/launch-interdeep.sh"
@@ -201,8 +201,8 @@ def test_manifests_mcp_ordering_counts_and_zero_collisions():
 
     for doc_name in ("README.md", "AGENTS.md", "CLAUDE.md"):
         doc = (ROOT / doc_name).read_text(encoding="utf-8")
-        assert "26 " in doc and "12 " in doc and "15 " in doc and "3 MCP" in doc or (
-            "26 " in doc and "12 " in doc and "15 " in doc and "Three MCP" in doc
+        assert "26 " in doc and "12 " in doc and "15 " in doc and "2 MCP" in doc or (
+            "26 " in doc and "12 " in doc and "15 " in doc and "Two MCP" in doc
         ), f"{doc_name} missing updated pollard component counts"
 
 
