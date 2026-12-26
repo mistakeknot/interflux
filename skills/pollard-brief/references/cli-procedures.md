@@ -63,6 +63,7 @@ Confirm `"ok": true`, `"sources_verified": true`, `"brief_verified": true`, zero
   1. Are `limits[]` and `next_checks[]` honest about cheap unchecked host/runtime facts?
   2. Is `experiment.falsifier` concrete enough to trigger a revert or re-evaluation?
   3. Do all pinned `@L...` citations support each atomic claim without bundling multiple facts or false certainties?
+- **Choosing the reader:** When Claude did the work, prefer a Gemini reader reading the material fresh and not told to argue against it. For other authors, use any other model family. If Gemini is unavailable, use another family and say so; never use the author's own family. This is advice, not a replacement for a review that a project requires.
 - Escalate within budget only on **genuine contradiction, unresolved uncertainty, or high stakes** to `/pollard:interpeer` or `/pollard:dialectic`. Do **not** launch a multi-agent council arm unless an explicit graduation experiment is authorized against the 4-case **Graduation Bar**.
 
 ### Step 4: Close the Loop (`adoption -> outcome`) With Receipt-Locked Revisions

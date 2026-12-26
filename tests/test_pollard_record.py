@@ -3284,3 +3284,25 @@ def test_due_subcommand_filters_revisions_broken_and_symlinks(tmp_path: Path):
     assert "check_by" in cli_ref_text and "due" in cli_ref_text and "weekly" in cli_ref_text.lower()
 
 
+def test_cross_lab_reader_selection_guidance_in_skill_command_and_cli_ref():
+    """Verify outside-reader family guidance appears once in SKILL.md, commands/pollard.md, and cli-procedures.md."""
+    cli_ref = ROOT / "skills" / "pollard-brief" / "references" / "cli-procedures.md"
+    for path in (SKILL_MD, COMMAND_MD, cli_ref):
+        text = path.read_text(encoding="utf-8")
+        lower = text.lower()
+        assert lower.count("prefer a gemini reader") == 1, f"{path.relative_to(ROOT)} should state Gemini reader preference once"
+        for token in (
+            "when claude did the work",
+            "reading the material fresh",
+            "not told to argue against it",
+            "other authors",
+            "gemini is unavailable",
+            "author's own family",
+            "advice, not a replacement",
+        ):
+            assert token in lower, f"{path.relative_to(ROOT)} missing reader guidance token {token!r}"
+        # Commit-message-only benchmark numbers must not leak into user-facing docs
+        assert "16.5" not in text and "13.2" not in text
+
+
+
