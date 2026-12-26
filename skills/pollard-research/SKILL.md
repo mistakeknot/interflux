@@ -1,6 +1,6 @@
 ---
 name: pollard-research
-description: Multi-phase research from the web, academic papers, official docs, and repos (Orient, Search, Extract, Synthesize, Persist) using Pollard research agents, Exa, arXiv, and opt-in interdeep extraction.
+description: "Use for in-depth research with sources: papers, best practices, how others solved a problem, comparing tools, or a cited report. Searches the web, arXiv, docs and repos in phases."
 ---
 
 # Pollard Research — Multi-Phase Deep Research

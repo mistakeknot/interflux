@@ -1,6 +1,6 @@
 ---
 name: pollard
-description: Post-decision 5C Pollard receipt and adoption -> outcome tracker across research, explore, review, dialectic, and evaluate — pairs cross-lab-audited interactive pre-decision tradeoffs with 1-step validated pollard/0.2 receipt capture and receipt-locked outcome tracking
+description: "Use before a costly or hard-to-undo choice, to think through the options with evidence and one outside reader, or afterwards to record what was decided and what came of it."
 user_invocable: true
 argument-hint: "[receipt|adoption|outcome|decision|research|explore|review|dialectic|evaluate] <question, target, or record path>"
 ---

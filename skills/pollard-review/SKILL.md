@@ -1,6 +1,6 @@
 ---
 name: pollard-review
-description: Reviews by several reviewers on large changes, codebases, plans, or docs (drive, multi-track review, melange); cross-module gap tracing; agent-native design or audit. Not for small PRs or answering review comments.
+description: "Use when a large change, codebase, plan or document needs several specialist reviewers, to find modules that miss a new event or changed contract, or to check that AI agents can do what users can. Not for small PRs or review comments."
 ---
 
 # Pollard Review — Multi-Reviewer Review, Tracing & Agent-Native Architecture

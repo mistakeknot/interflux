@@ -1,6 +1,6 @@
 ---
 name: pollard-brief
-description: Decide between options before a costly choice and record what was decided — 5C interactive cross-lab-audited tradeoffs, 1-step pollard/0.2 receipt capture via /pollard:pollard, and receipt-locked adoption -> outcome tracking.
+description: "Use before a costly or hard-to-undo choice (architecture, data model, naming, vendor, direction) to weigh the options and trade-offs, and afterwards to record the decision and check later whether it worked."
 user_invocable: true
 argument-hint: "<mode: receipt|adoption|outcome|research|explore|review|dialectic|evaluate> <question, target, or record path>"
 ---

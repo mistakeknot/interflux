@@ -1,6 +1,6 @@
 ---
 name: pollard-peer
-description: Get an independent second opinion from another AI model (quick, deep, council, mine) under provider-independence rules, or run a seven-phase Electric Monks dialectic where two sides argue opposing positions to synthesis.
+description: "Use for a second opinion from a different AI model (such as GPT or Gemini), to find where two models disagree, or to argue both sides of a question as strongly as possible before settling it."
 ---
 
 # Pollard Peer — Cross-Model Second Opinions & Dialectic Synthesis
