@@ -85,6 +85,10 @@ The most surprising patterns from esoteric domains. These should provoke genuine
   qualitatively different from inner tracks (A/B), or did they mostly restate
   the same issues in different vocabulary?
 
+{for ship-class targets only:}
+This target is a sensitive file. Never call it, or any part of it, safe or cleared.
+The strongest statement allowed is "no blocking problems found".
+
 Write in direct, technical prose. Name agents when attributing findings.
 Prioritize convergent findings (found across multiple tracks) over single-track
 findings, but describe their strength as "corroborated across N tracks", not as
@@ -103,6 +107,14 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cross_track_convergence.py \
 ```
 
 The script reads `cross-track-convergence.json` plus each `track-{letter}/findings.json`, writes `cross-track-convergence.scored.json`, and inserts (or replaces, between `<!-- cross-track-convergence:begin/end -->` markers) a table under `## Cross-Track Convergence` with each finding's raw track count, model families, weighted convergence, and confidence label. When every convergent track shares one model family it also inserts the standing **correlated-convergence caveat**. The label in that table is the only confidence label for cross-track convergence; a finding found by 3/3 tracks of one family prints as `Correlated`, never `High`. If the sidecar is missing (exit 2), state "Cross-track convergence confidence not computed" under the heading instead of inventing labels.
+
+**Ship-class targets** (`skills/flux-engine/SKILL.md` Step 1.2a): never tell the user that the target is safe; write `no blocking problems found`. Directly below the frontmatter, and as the first line of the Step 5 report, put:
+
+```
+**Not a safety sign-off.** Safety reviewer finished in: {tracks}. Did not finish in: {tracks, or "none"}.
+```
+
+Fill it in from the "Not a safety sign-off" line at the top of each track's `summary.md`. Name every track you launched. A track without that line, or without a `summary.md` from this run, belongs under "Did not finish in".
 
 Use `convergent_count` and `single_family` from `cross-track-convergence.scored.json` for the frontmatter below and for the Step 5 report.
 
