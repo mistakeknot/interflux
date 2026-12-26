@@ -3,11 +3,7 @@ providers:
     type: native
     tier: top
   openrouter:
-    type: mcp
     tier: standard
-    endpoint: openrouter-dispatch
-    rate_limit: 20
-    spend_ceiling_usd: 1.0
 models:
   qwen3-5-397b-a17b-non-reasoning:
     provider: openrouter

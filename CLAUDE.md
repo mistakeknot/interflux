@@ -4,7 +4,7 @@
 
 ## Overview
 
-Multi-agent review and research engine — 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 12 commands (incl. pollard), 15 skills (6 canonical aleph-* skills: aleph-flux, aleph-peer, aleph-research, aleph-trace, aleph-dialectic, aleph-agent-arch + pollard-brief + 8 legacy compatibility skills: flux-engine, flux-review-engine, flux-melange-engine, agent-native-architecture, deep-research, dialectic, interpeer-engine, intertrace), 3 MCP servers (interdeep [opt-in], exa, openrouter-dispatch). Companion plugin for Clavain. Provides scored triage, LLM-based domain classification, content slicing, knowledge injection, parallel multi-agent research, and quality-tiered agent lifecycle management.
+Multi-agent review and research engine — 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 12 commands (incl. pollard), 15 skills (6 canonical aleph-* skills: aleph-flux, aleph-peer, aleph-research, aleph-trace, aleph-dialectic, aleph-agent-arch + pollard-brief + 8 legacy compatibility skills: flux-engine, flux-review-engine, flux-melange-engine, agent-native-architecture, deep-research, dialectic, interpeer-engine, intertrace), 2 MCP servers (interdeep [opt-in], exa). Companion plugin for Clavain. Provides scored triage, LLM-based domain classification, content slicing, knowledge injection, parallel multi-agent research, and quality-tiered agent lifecycle management.
 
 ## Protocol Specification
 
@@ -22,7 +22,7 @@ ls agents/review/*.md | wc -l         # Should be 12
 ls agents/research/*.md | wc -l       # Should be 5
 ls agents/modules/*.md | wc -l        # Should be 8 (agent-native-reviewer, fd-integration, research-planner, source-evaluator, report-compiler, synthesize-review, synthesize-research, synthesize-documents)
 ls commands/*.md | wc -l              # Should be 12
-python3 -c "import json; d=json.load(open('.claude-plugin/plugin.json')); print(list(d['mcpServers'].keys()))"  # ['interdeep', 'exa', 'openrouter-dispatch']
+python3 -c "import json; d=json.load(open('.claude-plugin/plugin.json')); print(list(d['mcpServers'].keys()))"  # ['interdeep', 'exa']
 grep -l '## Research Directives' config/flux-drive/domains/*.md | wc -l  # Should be 11
 python3 -c "import json; json.load(open('.claude-plugin/plugin.json'))"  # Manifest check
 ```

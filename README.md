@@ -85,7 +85,6 @@ lib/               intertrace tracer libraries (trace-events.sh, trace-contracts
                      + intersynth verdict library (lib-verdict.sh)
 mcp-servers/
   interdeep/       Opt-in deep research extraction & report MCP server (INTERDEEP_ALLOW_MCP=1)
-  openrouter-dispatch/  Cross-model OpenRouter dispatch MCP server
 config/pollard-modules.json   Wave 3a+3b module registry and compatibility shim map
 config/flux-drive/
   budget.yaml              Token budgets, agent dropout, challenger slots
@@ -119,7 +118,7 @@ hooks/
 docs/spec/                 flux-drive protocol specification (versioned independently)
 ```
 
-Three MCP servers: `interdeep` (opt-in via `INTERDEEP_ALLOW_MCP=1` for content extraction and report compilation), `exa` (web search — progressive enhancement falling back to Context7 + WebSearch when `EXA_API_KEY` isn't set), and `openrouter-dispatch` (cross-model dispatch).
+Two MCP servers: `interdeep` (opt-in via `INTERDEEP_ALLOW_MCP=1` for content extraction and report compilation) and `exa` (web search — progressive enhancement falling back to Context7 + WebSearch when `EXA_API_KEY` isn't set).
 
 ## Naming doctrine
 

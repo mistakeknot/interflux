@@ -14,7 +14,7 @@ Multi-agent review and research engine for Claude Code. Companion plugin for [Cl
 | Version | See `.claude-plugin/plugin.json` (currently 0.2.x) |
 | Namespace | `pollard:` |
 | Manifest | `.claude-plugin/plugin.json` |
-| Components | 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 12 commands (incl. pollard), 15 skills (6 canonical aleph-* + pollard-brief + 8 legacy compatibility skills), 3 MCP servers (interdeep [opt-in], exa, openrouter-dispatch), 2 hooks |
+| Components | 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 12 commands (incl. pollard), 15 skills (6 canonical aleph-* + pollard-brief + 8 legacy compatibility skills), 2 MCP servers (interdeep [opt-in], exa), 2 hooks |
 | Spec | flux-drive-spec 1.0.0 — 8 documents in `docs/spec/` |
 | License | MIT |
 
