@@ -48,7 +48,7 @@ Report validation results to user: "5/6 agents returned valid Findings Index, 1 
 No review can vouch for ship-class inputs (SKILL.md Step 1.2a), least of all when a reviewer failed without anyone noticing. So for these inputs, in **every** run, whoever finished:
 
 1. **Wording.** Wherever you would show the user the verdict `safe`, write `no blocking problems found`. This covers the synthesizer's return value, the report and `summary.md`. Leave out its `Gate:` line too. Other verdicts stay as they are, and `findings.json` keeps its machine-readable `verdict`.
-2. **Status line.** Start `summary.md` and everything you show from Step 3.2 on with this line, filled in from your own Step 3.1 check:
+2. **Status line.** Start `summary.md` and everything you show from Step 3.2 on with this line, below the degraded-synthesis label if there is one. Fill it in from your own Step 3.1 check:
    ```
    **Not a safety sign-off.** Finished: {launched agents whose file is Valid}. Did not finish: {all other launched agents, or "none"}.
    ```
