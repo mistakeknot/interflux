@@ -11,6 +11,13 @@ Two-stage `5C` workflow for all five Pollard modes (**research**, **explore**, *
 
 > **Authority boundary:** Pollard is strictly read-only with respect to host verdicts and gates. It captures validated post-decision receipts, pins primary sources, and tracks distinct reviewers vs. distinct evidence origins without numeric consensus scores. `pollard`, `intersynth`, `Clavain`, and `Citadel` retain decision and gate authority; `Alephspect` owns learning loops; `Alephrank` owns routing.
 
+## Before Stage 1: Look Back First
+
+Spend a few minutes checking two questions before Stage 1 (skip only when recording an already made decision, or an adoption or outcome):
+- **Has this already been decided?** Search the decision owner's earlier decisions (decision log, tracker, approvals, saved decision records, earlier threads). If yes, say so with the source and stop, unless there is new evidence or the owner asks to reopen it.
+- **Is the thing really used?** Before improving, extending, or testing an existing feature, look for real use (callers, logs, recent output). If you find none, say so and ask whether to keep it before spending more; "not found" is not "not used", so say where you looked.
+- State both answers in one or two lines. This takes minutes; it is not a research project.
+
 ## Two-Stage `5C` Posture (Primary Workflow)
 
 | Stage | Purpose | Mechanism | Hard Guardrails |

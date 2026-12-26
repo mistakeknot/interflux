@@ -2790,3 +2790,33 @@ def test_5c_skill_and_command_post_decision_alignment():
         "PARKED",
     ):
         assert token in c_body, f"commands/pollard.md missing 5C token {token!r}"
+
+
+def test_look_back_first_guidance_in_skill_and_command():
+    """Verify the pre-Stage-1 look-back check appears before Stage 1 in SKILL.md and commands/pollard.md."""
+    _, s_body = _parse_frontmatter(SKILL_MD)
+    _, c_body = _parse_frontmatter(COMMAND_MD)
+
+    s_lower = s_body.lower()
+    c_lower = c_body.lower()
+    assert "look back first" in s_lower
+    assert s_lower.index("look back first") < s_lower.index("stage 1: pre-decision")
+    for token in (
+        "already been decided",
+        "really used",
+        "not found",
+        "where you looked",
+        "already made decision",
+    ):
+        assert token in s_lower, f"skills/pollard-brief/SKILL.md missing look-back token {token!r}"
+
+    assert "look back first" in c_lower
+    assert c_lower.index("look back first") < c_lower.index("stage 1 — pre-decision")
+    for token in (
+        "already decided",
+        "really used",
+        "where you looked",
+        "already made decision",
+    ):
+        assert token in c_lower, f"commands/pollard.md missing look-back token {token!r}"
+

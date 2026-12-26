@@ -18,7 +18,7 @@ PRE_MERGE_COMMIT = "e05ab9e"
 
 PRIMARY_SKILLS = {
     "pollard-brief": {
-        "max_bytes": 8192,
+        "max_bytes": 10240,
         "max_desc_chars": 240,
         "modes": (),
         "required_files": ("references/cli-procedures.md",),
