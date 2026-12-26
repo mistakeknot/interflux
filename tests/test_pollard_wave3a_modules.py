@@ -65,9 +65,9 @@ def _load_modules() -> dict:
 
 
 def _extract_intertrace_resolver_snippet() -> str:
-    text = (ROOT / "skills" / "intertrace" / "SKILL.md").read_text(encoding="utf-8")
+    text = (ROOT / "skills" / "intertrace" / "GUIDE.md").read_text(encoding="utf-8")
     m = re.search(r"```bash\n(INTERTRACE_ROOT=\"\".*?)```", text, re.DOTALL)
-    assert m, "INTERTRACE_ROOT resolver bash block not found in skills/intertrace/SKILL.md"
+    assert m, "INTERTRACE_ROOT resolver bash block not found in skills/intertrace/GUIDE.md"
     return m.group(1)
 
 
@@ -198,6 +198,10 @@ def test_host_name_resolution_contracts_for_skills_commands_and_agents():
             assert sdir.name not in plugin_cmd_stems, (
                 f"skill {sdir.name!r} collides with command /{sdir.name}"
             )
+            if skill.get("guide_path"):
+                assert (ROOT / skill["guide_path"]).is_file(), f"missing {skill['guide_path']}"
+            if skill.get("canonical_skill_path"):
+                assert (ROOT / skill["canonical_skill_path"]).is_file(), f"missing {skill['canonical_skill_path']}"
             if skill["compact_path"]:
                 assert (ROOT / skill["compact_path"]).is_file()
             if skill["manifest_path"]:
@@ -252,7 +256,7 @@ def test_every_skill_reference_link_resolves_on_disk():
     rx = re.compile(r"references/[A-Za-z0-9_./-]+\.md")
     for skill_dir_name in ("agent-native-architecture", "intertrace", "dialectic", "interpeer-engine"):
         sdir = ROOT / "skills" / skill_dir_name
-        for fname in ("SKILL.md", "SKILL-compact.md"):
+        for fname in ("SKILL.md", "GUIDE.md", "SKILL-compact.md"):
             p = sdir / fname
             if not p.is_file():
                 continue
@@ -265,7 +269,7 @@ def test_dialectic_compact_manifest_and_upstream_attribution():
     manifest = json.loads((ddir / ".skill-compact-manifest.json").read_text(encoding="utf-8"))
     assert len(manifest) == 8
     for fname, expected in manifest.items():
-        target = ddir / fname if fname == "SKILL.md" else ddir / "references" / fname
+        target = ddir / fname if fname in ("SKILL.md", "GUIDE.md") else ddir / "references" / fname
         assert target.is_file(), f"missing manifest target: {target}"
         actual = hashlib.sha256(target.read_bytes()).hexdigest()
         assert actual == expected, f"digest mismatch for {fname}: {actual} != {expected}"
@@ -280,6 +284,8 @@ def test_dialectic_compact_manifest_and_upstream_attribution():
 
 def test_agent_native_audit_command_uses_canonical_skill_with_legacy_shim():
     body = (ROOT / "commands" / "agent-native-audit.md").read_text(encoding="utf-8")
+    assert "pollard:pollard-review" in body
+    assert "skills/agent-native-architecture/GUIDE.md" in body
     assert "/pollard:agent-native-architecture" in body
     assert "/intercraft:agent-native-architecture" in body
     assert "Compatibility shim" in body
@@ -290,15 +296,17 @@ def test_interpeer_module_resolves_cleanly_and_preserves_dispatch_and_model_poli
         "skills/interpeer collides with commands/interpeer.md; must live at skills/interpeer-engine"
     )
     assert (ROOT / "skills" / "interpeer-engine" / "SKILL.md").is_file()
+    assert (ROOT / "skills" / "interpeer-engine" / "GUIDE.md").is_file()
 
     cmd = (ROOT / "commands" / "interpeer.md").read_text(encoding="utf-8")
+    assert "pollard:pollard-peer" in cmd
     assert "pollard:interpeer-engine" in cmd
-    assert "interpeer-engine" in cmd
     assert "/interpeer:interpeer" in cmd
 
     for rel in (
-        "skills/interpeer-engine/SKILL.md",
+        "skills/interpeer-engine/GUIDE.md",
         "skills/interpeer-engine/SKILL-compact.md",
+        "skills/pollard-peer/modes/peer.md",
     ):
         body = (ROOT / rel).read_text(encoding="utf-8")
         assert "scripts/dispatch.sh" in body
@@ -313,7 +321,7 @@ def test_interpeer_module_resolves_cleanly_and_preserves_dispatch_and_model_poli
                     f"{rel} mentions gpt-6.2 outside explicit prohibition: {line!r}"
                 )
 
-    skill_body = (ROOT / "skills/interpeer-engine/SKILL.md").read_text(encoding="utf-8")
+    skill_body = (ROOT / "skills/interpeer-engine/GUIDE.md").read_text(encoding="utf-8")
     assert "or vice versa" not in skill_body, "ambiguous API fallback 'or vice versa' must be removed"
     assert "explicitly authorized" in skill_body
 
@@ -336,8 +344,8 @@ def test_contract_and_repo_docs_match_wave3a_counts_and_host_names():
 
     for doc_name in ("README.md", "AGENTS.md", "CLAUDE.md"):
         doc = (ROOT / doc_name).read_text(encoding="utf-8")
-        assert "26 " in doc and "12 " in doc and "15 " in doc, (
-            f"{doc_name} should reflect 26 agents, 12 commands, and 15 skills"
+        assert "26 " in doc and "12 " in doc and "18 " in doc, (
+            f"{doc_name} should reflect 26 agents, 12 commands, and 18 skills"
         )
 
 
