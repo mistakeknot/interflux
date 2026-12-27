@@ -77,7 +77,7 @@ teardown() {
             "[\"auth.py\"]" 2 14500
         [[ -f "$CLAVAIN_VERDICT_DIR/fd-safety.json" ]]
         # P3-2: Respects umask 0022 -> 644
-        [[ "$(stat -c "%a" "$CLAVAIN_VERDICT_DIR/fd-safety.json")" == "644" ]]
+        [[ "$(python3 -c "import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])" "$CLAVAIN_VERDICT_DIR/fd-safety.json")" == "644" ]]
         # No stray atomic temp files remain
         ! compgen -G "$CLAVAIN_VERDICT_DIR/.*.json.tmp*" >/dev/null
         jq -e "
@@ -93,11 +93,11 @@ teardown() {
         " "$CLAVAIN_VERDICT_DIR/fd-safety.json" >/dev/null
 
         # N-2: True atomic mv replaces the inode AND keeps an already-open reader seeing the old content
-        old_inode="$(stat -c "%i" "$CLAVAIN_VERDICT_DIR/fd-safety.json")"
+        old_inode="$(python3 -c "import os, sys; print(os.stat(sys.argv[1]).st_ino)" "$CLAVAIN_VERDICT_DIR/fd-safety.json")"
         exec 7< "$CLAVAIN_VERDICT_DIR/fd-safety.json"
         verdict_write "fd-safety" "verdict" "NEEDS_ATTENTION" "sonnet" \
             "Updated atomically" "$1/verdicts/fd-safety.md" "[\"auth.py\"]" 2 14500
-        new_inode="$(stat -c "%i" "$CLAVAIN_VERDICT_DIR/fd-safety.json")"
+        new_inode="$(python3 -c "import os, sys; print(os.stat(sys.argv[1]).st_ino)" "$CLAVAIN_VERDICT_DIR/fd-safety.json")"
         [[ "$old_inode" != "$new_inode" ]]
         old_from_fd="$(cat <&7)"
         exec 7<&-

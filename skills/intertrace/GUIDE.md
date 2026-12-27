@@ -184,7 +184,7 @@ new_id=$(bd create \
     2>&1)
 
 # Extract bead ID from output
-new_bead_id=$(echo "$new_id" | grep -oP 'iv-[a-z0-9]+')
+new_bead_id=$(echo "$new_id" | grep -oE 'iv-[a-z0-9]+')
 
 # Label as intertrace finding and link to source bead
 bd update "$new_bead_id" --add-label="source:intertrace" --add-label="trace:$bead_id"

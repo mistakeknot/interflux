@@ -112,8 +112,9 @@ _fs_flock_rc=0
     target_file="${agmodb_repo}/${safe_slug}.json"
 
     # Verify target is under agmodb_repo (defense in depth)
-    real_target=$(realpath -m "$target_file")
-    real_repo=$(realpath -m "$agmodb_repo")
+    # python3, not `realpath -m`: macOS realpath has no -m
+    real_target=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$target_file")
+    real_repo=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$agmodb_repo")
     if [[ "$real_target" != "$real_repo"/* ]]; then
       echo "Error: path traversal detected for model slug '$model_slug'" >&2
       continue
