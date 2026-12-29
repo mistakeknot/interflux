@@ -1606,25 +1606,35 @@ def _apply_revision(
 
 
 def _contains_surrogate(obj: Any) -> bool:
-    """Return True if any string anywhere in obj contains an unpaired UTF-16 surrogate."""
-    if isinstance(obj, str):
-        return any(0xD800 <= ord(ch) <= 0xDFFF for ch in obj)
-    if isinstance(obj, dict):
-        return any(_contains_surrogate(k) or _contains_surrogate(v) for k, v in obj.items())
-    if isinstance(obj, list):
-        return any(_contains_surrogate(item) for item in obj)
+    """Return True if any string anywhere in obj contains an unpaired UTF-16 surrogate (iterative)."""
+    stack: list[Any] = [obj]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, str):
+            if any(0xD800 <= ord(ch) <= 0xDFFF for ch in current):
+                return True
+        elif isinstance(current, dict):
+            for k, v in current.items():
+                stack.append(k)
+                stack.append(v)
+        elif isinstance(current, list):
+            stack.extend(current)
     return False
 
 
 def _collect_due_candidate_files(paths: list[Path]) -> tuple[list[Path], int]:
     """Walk files and directories without following symlinks at any path component."""
-    candidates: list[Path] = []
-    seen_files: set[tuple[int, int]] = set()
+    seen_files: dict[tuple[int, int], Path] = {}
     seen_dirs: set[tuple[int, int]] = set()
     skipped_unreadable = 0
     o_dir = getattr(os, "O_DIRECTORY", 0)
     o_nofollow = getattr(os, "O_NOFOLLOW", 0)
     o_cloexec = getattr(os, "O_CLOEXEC", 0)
+
+    def _record_file(key: tuple[int, int], path: Path) -> None:
+        prev = seen_files.get(key)
+        if prev is None or str(path) < str(prev):
+            seen_files[key] = path
 
     def _visit_dir_fd(dir_fd: int, display_dir: Path) -> None:
         nonlocal skipped_unreadable
@@ -1670,12 +1680,9 @@ def _collect_due_candidate_files(paths: list[Path]) -> tuple[list[Path], int]:
             elif stat.S_ISREG(st.st_mode):
                 if not entry.name.lower().endswith(".json"):
                     continue
-                key = (st.st_dev, st.st_ino)
-                if key not in seen_files:
-                    seen_files.add(key)
-                    candidates.append(child_display)
+                _record_file((st.st_dev, st.st_ino), child_display)
 
-    for p in paths:
+    for p in sorted(paths, key=str):
         _validate_clean_path_arg(p, "PATH")
         try:
             fd, st = pv._open_path_no_symlinks(p, want_dir=None)
@@ -1691,31 +1698,41 @@ def _collect_due_candidate_files(paths: list[Path]) -> tuple[list[Path], int]:
                     seen_dirs.add(key)
                     _visit_dir_fd(fd, p)
             elif stat.S_ISREG(st.st_mode):
-                key = (st.st_dev, st.st_ino)
-                if key not in seen_files:
-                    seen_files.add(key)
-                    candidates.append(p)
+                _record_file((st.st_dev, st.st_ino), p)
         finally:
             os.close(fd)
 
-    candidates.sort(key=str)
+    candidates = sorted(seen_files.values(), key=str)
     return candidates, skipped_unreadable
 
 
 def _due_record_tiebreak_key(
-    as_of_ns: tuple[datetime, int], rec: dict[str, Any], rec_path: Path
+    as_of_ns: tuple[datetime, int],
+    rec: dict[str, Any],
+    rec_path: Path,
+    as_of_date: Any,
 ) -> tuple[tuple[datetime, int], int, str, str]:
     """Deterministic, input-order-independent ranking for revisions of the same record id.
 
     Preserves full 1..9-digit fractional-second RFC3339 precision. On conflicting
-    equal timestamps, prefers an unresolved decided record (fail-safe so an
-    equal-timestamp peer cannot silently suppress a due item), then canonical
-    content digest, then path.
+    equal timestamps, ranks fail-safely by due eligibility (due now > missing
+    check_by > future check_by > undecided/closed) before canonical digest and path.
     """
-    unresolved_due = int(rec.get("decision") is not None and rec.get("outcome") == "UNKNOWN")
+    due_tier = 0
+    if rec.get("decision") is not None and rec.get("outcome") == "UNKNOWN":
+        exp = rec.get("experiment") or {}
+        check_by = exp.get("check_by")
+        if check_by is None:
+            due_tier = 2
+        else:
+            check_by_date = pv._parse_iso_date(check_by)
+            if check_by_date is not None and check_by_date <= as_of_date:
+                due_tier = 3
+            else:
+                due_tier = 1
     canonical = json.dumps(rec, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-    return (as_of_ns, unresolved_due, digest, str(rec_path))
+    return (as_of_ns, due_tier, digest, str(rec_path))
 
 
 def _cmd_due(args: argparse.Namespace) -> int:
@@ -1767,7 +1784,7 @@ def _cmd_due(args: argparse.Namespace) -> int:
             skipped_broken += 1
             continue
 
-        rank = _due_record_tiebreak_key(as_of_ns, data, candidate)
+        rank = _due_record_tiebreak_key(as_of_ns, data, candidate, as_of_date)
         prev = latest_by_id.get(rec_id)
         if prev is None or rank > prev[0]:
             latest_by_id[rec_id] = (rank, candidate, data)

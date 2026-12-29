@@ -3435,3 +3435,70 @@ def test_due_rejects_symlinked_parent_preserves_submicrosecond_precision_and_han
     assert "POLL-GOOD-1" in proc_st.stdout
     assert "POLL-SURR-1" not in proc_st.stdout
     assert "1 broken record skipped" in proc_st.stdout
+
+    # 4. Deeply nested malformed JSON (600 nested arrays) must not abort scan with RecursionError
+    deep_dir = tmp_path / "deep-nested"
+    deep_dir.mkdir()
+    _init_rec(deep_dir / "valid.json", "POLL-DEEP-VALID", "2026-12-01T00:00:00Z", "2026-12-10")
+    nested = "[" * 600 + "]" * 600
+    (deep_dir / "deep.json").write_text(
+        '{"schema_version": "pollard/0.2", "nested": ' + nested + "}\n",
+        encoding="utf-8",
+    )
+    rc_dj, p_dj, err_dj = _run_cli("due", str(deep_dir), "--as-of", "2026-12-26")
+    assert rc_dj == 0, (p_dj, err_dj)
+    assert [item["id"] for item in p_dj["due"]] == ["POLL-DEEP-VALID"]
+    assert p_dj["skipped_broken"] == 1
+    proc_dt = subprocess.run(
+        [sys.executable, str(RECORD_CLI), "due", str(deep_dir), "--as-of", "2026-12-26"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_dt.returncode == 0, proc_dt.stderr
+    assert "POLL-DEEP-VALID" in proc_dt.stdout
+    assert "1 broken record skipped" in proc_dt.stdout
+
+    # 5. Equal-timestamp revisions differing only in check_by (due vs future): fail-safe keeps due in both orders
+    eq_cb_dir = tmp_path / "equal-check-by"
+    (eq_cb_dir / "due").mkdir(parents=True)
+    (eq_cb_dir / "future").mkdir(parents=True)
+    eq_due = _init_rec(
+        eq_cb_dir / "due" / "a-due.json",
+        "POLL-EQ-CB",
+        "2026-12-01T00:00:00Z",
+        "2026-12-20",
+    )
+    eq_future = _init_rec(
+        eq_cb_dir / "future" / "b-future.json",
+        "POLL-EQ-CB",
+        "2026-12-01T00:00:00Z",
+        "2027-01-26",
+    )
+    rc_cb1, p_cb1, _ = _run_cli("due", str(eq_due), str(eq_future), "--as-of", "2026-12-26")
+    rc_cb2, p_cb2, _ = _run_cli("due", str(eq_future), str(eq_due), "--as-of", "2026-12-26")
+    assert rc_cb1 == 0 and rc_cb2 == 0
+    assert p_cb1["due"] == p_cb2["due"]
+    assert [item["check_by"] for item in p_cb1["due"]] == ["2026-12-20"]
+
+    # 6. Duplicate path aliases (relative vs absolute) produce identical display path in both argument orders
+    alias_dir = tmp_path / "alias-order"
+    alias_dir.mkdir()
+    alias_abs = _init_rec(alias_dir / "rec.json", "POLL-ALIAS-1", "2026-12-01T00:00:00Z", "2026-12-10")
+    alias_rel = Path("rec.json")
+    proc_a1 = subprocess.run(
+        [sys.executable, str(RECORD_CLI), "due", str(alias_abs), str(alias_rel), "--as-of", "2026-12-26", "--json"],
+        cwd=str(alias_dir),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    proc_a2 = subprocess.run(
+        [sys.executable, str(RECORD_CLI), "due", str(alias_rel), str(alias_abs), "--as-of", "2026-12-26", "--json"],
+        cwd=str(alias_dir),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_a1.returncode == 0 and proc_a2.returncode == 0
+    assert json.loads(proc_a1.stdout) == json.loads(proc_a2.stdout)

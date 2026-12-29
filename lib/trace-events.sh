@@ -45,7 +45,8 @@ _trace_events_find_producers() {
             # ic events emit "<type>" ...
             # ic events emit \ (multiline with --type=<type> on following lines)
             local event_type=""
-            event_type=$(echo "$line_text" | sed -n 's/.*ic events emit[[:space:]]*"\{0,1\}\([a-zA-Z0-9_.-]*\)"\{0,1\}.*/\1/p')
+            event_type=$(echo "$line_text" | sed -n 's/.*ic events emit[[:space:]].*--type[= ][[:space:]]*"\{0,1\}\([a-zA-Z0-9_][a-zA-Z0-9_.-]*\)"\{0,1\}.*/\1/p')
+            [[ -z "$event_type" ]] && event_type=$(echo "$line_text" | sed -n 's/.*ic events emit[[:space:]][[:space:]]*"\{0,1\}\([a-zA-Z0-9_][a-zA-Z0-9_.-]*\)"\{0,1\}.*/\1/p')
             [[ -z "$event_type" ]] && event_type=$(echo "$line_text" | sed -n 's/.*Emit("\([^"]*\)".*/\1/p')
 
             # Handle multiline: if emit line ends with \, look for --type= in next 5 lines
