@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from .test_pre_commit_secret_scan import _waiver_env
+
 ROOT = Path(__file__).resolve().parents[2]
 
 GNU_ONLY = {
@@ -69,11 +71,19 @@ def test_check_catches_each_known_fault(line):
 
 @pytest.mark.parametrize("day,ok", [("2099-02-28", True), ("2099-02-31", False), ("2099-13-01", False)])
 def test_waiver_check_rejects_impossible_dates(tmp_path, day, ok):
+    work = tmp_path / "workspace"
+    work.mkdir()
     marker = ":".join(("gitleaks", "allow"))
-    (tmp_path / "a.txt").write_text(f"x # {marker} reason=test owner=me expires={day}\n", encoding="utf-8")
+    (work / "a.txt").write_text(f"x # {marker} reason=test owner=me expires={day}\n", encoding="utf-8")
     result = subprocess.run(
         ["bash", str(ROOT / "scripts" / "validate-gitleaks-waivers.sh")],
-        cwd=tmp_path, capture_output=True, text=True, timeout=30,
+        cwd=work,
+        env=_waiver_env(tmp_path),
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     assert (result.returncode == 0) is ok, result.stdout + result.stderr
     assert ("invalid expires date" in result.stdout) is not ok
+    if ok:
+        assert "1 waiver line(s) checked" in result.stdout
