@@ -2047,7 +2047,20 @@ def test_pollard_brief_skill_and_command_registration_and_zero_collision():
     assert c_fm["name"] == COMMAND_MD.stem == "pollard"
     assert s_fm.get("description") and c_fm.get("description")
 
-    # Verify unified 5-workflow escalation ladder, #Lstart-Lend provenance, Graduation Bar, cross-lab reader, and receipt closure
+    cli_ref_body = (ROOT / "skills" / "pollard-brief" / "references" / "cli-procedures.md").read_text(encoding="utf-8")
+    assert "references/cli-procedures.md" in s_body
+    for token in (
+        "scripts/pollard_record.py",
+        "scripts/pollard_validate.py",
+        "/pollard:interpeer",
+        "/pollard:dialectic",
+        "limits",
+        "falsifier",
+        '"UNKNOWN"',
+    ):
+        assert token in s_body, f"skills/pollard-brief/SKILL.md missing {token!r}"
+
+    # Detailed 5-workflow escalation ladder, #Lstart-Lend provenance, Graduation Bar, and receipt CLI live in cli-procedures.md
     for token in (
         "research",
         "explore",
@@ -2069,7 +2082,12 @@ def test_pollard_brief_skill_and_command_registration_and_zero_collision():
         "record-outcome",
         '"UNKNOWN"',
     ):
-        assert token in s_body, f"skills/pollard-brief/SKILL.md missing {token!r}"
+        assert token in cli_ref_body, f"skills/pollard-brief/references/cli-procedures.md missing {token!r}"
+
+    # SKILL.md itself stays concise and free of internal receipt/platform jargon
+    assert len(s_body.splitlines()) <= 45, f"skills/pollard-brief/SKILL.md too long ({len(s_body.splitlines())} lines)"
+    for jargon in ("5C", "Graduation Bar", "origin_id", "Alephspect", "Alephrank", "FluxBench"):
+        assert jargon not in s_body, f"skills/pollard-brief/SKILL.md should keep {jargon!r} in references/cli-procedures.md"
 
     assert "pollard:pollard-brief" in c_body
     assert "scripts/pollard_record.py" in c_body
@@ -2757,6 +2775,7 @@ def test_5c_skill_and_command_post_decision_alignment():
     _, s_body = _parse_frontmatter(SKILL_MD)
     _, c_body = _parse_frontmatter(COMMAND_MD)
 
+    cli_ref_body = (ROOT / "skills" / "pollard-brief" / "references" / "cli-procedures.md").read_text(encoding="utf-8")
     for token in (
         "5C",
         "Stage 1",
@@ -2775,7 +2794,7 @@ def test_5c_skill_and_command_post_decision_alignment():
         "decision_after_adoption",
         "PARKED",
     ):
-        assert token in s_body, f"skills/pollard-brief/SKILL.md missing 5C token {token!r}"
+        assert token in cli_ref_body, f"skills/pollard-brief/references/cli-procedures.md missing 5C token {token!r}"
 
     for token in (
         "5C",
@@ -2800,7 +2819,7 @@ def test_look_back_first_guidance_in_skill_and_command():
     s_lower = s_body.lower()
     c_lower = c_body.lower()
     assert "look back first" in s_lower
-    assert s_lower.index("look back first") < s_lower.index("stage 1: pre-decision")
+    assert s_lower.index("look back first") < s_lower.index("weigh options, then get one outside reader")
     for token in (
         "already been decided",
         "really used",

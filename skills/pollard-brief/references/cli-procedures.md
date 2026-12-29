@@ -1,6 +1,27 @@
 # Pollard Brief — CLI Procedures & Detailed Protocol Reference
 
-Detailed CLI examples, flag validation rules, and revision commands moved from `SKILL.md` so the top-level skill stays concise while losing no content.
+Detailed CLI examples, flag validation rules, workflow mappings, and hard invariants moved from `SKILL.md` so the top-level skill stays concise while losing no content.
+
+> **Authority boundary:** Pollard is strictly read-only with respect to host verdicts and gates. It captures validated post-decision receipts, pins primary sources, and tracks distinct reviewers vs. distinct evidence origins without numeric consensus scores. `pollard`, `intersynth`, `Clavain`, and `Citadel` retain decision and gate authority; `Alephspect` owns learning loops; `Alephrank` owns routing.
+
+## Two-Stage `5C` Posture (Primary Workflow)
+
+| Stage | Purpose | Mechanism | Hard Guardrails |
+|---|---|---|---|
+| **Stage 1: Pre-Decision Deliberation** | Reach a sound call quickly without heavy upfront JSON authoring | **Interactive assumption-by-assumption tradeoff review** audited by **one independent cross-lab reader** (separate model family / producer identity); escalate only on genuine contradiction or high stakes to `/pollard:interpeer` or `/pollard:dialectic` (`pollard:pollard-peer`) | Avoid heavy upfront pre-decision `pollard/0.2` memos; **multi-agent council remains PARKED** behind the 4-case **Graduation Bar** (`>= 4` unseen cases with independent readers, median review time `<= +10%`, no higher spend); no unapproved paid API spend |
+| **Stage 2: Post-Decision Receipt & `adoption -> outcome` Tracker (`/pollard:pollard`)** | Record the ratified call once decided, then verify real-world execution and outcomes | Fast **1-step post-decision capture** via `scripts/pollard_record.py init --decision-status ...`, followed by `record-adoption` and `record-outcome` (`scripts/pollard_outcome_collect.py` / `docs/spec/contracts/pollard-skaffen-feedback-0.1.md`) | Never hand-author raw `pollard/0.2` JSON from scratch; one atomic fact per claim; mandatory `limits[]` + `experiment.falsifier`; keep `adoption` and `outcome` at `"UNKNOWN"` until verified receipts exist and observation windows close; validate every write fail-closed with `scripts/pollard_validate.py` |
+
+*Backward compatibility:* Omit `--decision-*` flags on `scripts/pollard_record.py init` when an explicit pre-decision `decision: null` draft is wanted, then close it later with `scripts/pollard_record.py record-decision`.
+
+## Mapping the Five Pollard Workflows
+
+| Workflow | Entry Surface | Stage 1 (Pre-Decision) & Stage 2 (Post-Decision) Protocol | Escalation Target (Only When Triggered) |
+|---|---|---|---|
+| **Research** | `/pollard:pollard research ...` / `/pollard:flux-research` / `/pollard:research` | Resolve key assumptions interactively with pinned primary files/commits and cross-lab audit; capture ratified call in 1 step via `pollard_record.py init --decision-status ...` | `pollard:pollard-research` (`/pollard:research`) for multi-source extraction; `/pollard:interpeer` (`pollard:pollard-peer`) on conflicting sources |
+| **Explore** | `/pollard:pollard explore ...` / `/pollard:flux-explore` | Compare candidate options and kill criteria interactively before fanning out; record the chosen path + `experiment.falsifier` once decided | `/pollard:flux-explore` across adjacent/orthogonal domains when framing is stuck |
+| **Review** | `/pollard:pollard review ...` / `/pollard:flux-drive` / `/pollard:flux-review` | Audit contested findings with one independent cross-lab reader (`@L...` pointers, repo-level `origin_id`, `limits[]`, optional check-backed `counter[]`); log ratified disposition in `record.json` | `/pollard:interpeer` (`pollard:pollard-peer`) on P0/P1 findings or reviewer disagreement |
+| **Council / Dialectic** | `/pollard:pollard dialectic ...` / `/pollard:dialectic` / `/pollard:interpeer` | Record unmerged `positions[]` (never `consensus` or `weighted_score`) with concrete settling `check` fields; capture the ratified resolution post-decision | `/pollard:dialectic` (`pollard:pollard-peer`, `dialectic` mode) for structured thesis/antithesis; **multi-agent council remains PARKED** pending the 4-case Graduation Bar |
+| **Evaluate** | `/pollard:pollard evaluate ...` / `FluxBench` | Test `experiment.falsifier` against verified adoption and post-adoption outcome receipts via `scripts/pollard_outcome_collect.py` and read-only `Alephspect` summaries (`docs/spec/contracts/pollard-skaffen-feedback-0.1.md`) | Record `inconclusive` (or keep `"UNKNOWN"`) and refuse calibration when `coverage_rate < 0.80`, `missing_data_rate > 0.20`, or `cohort_size < 10` |
 
 ## Empirical `eval-v2` Rationale for the Two-Stage `5C` Posture
 
@@ -109,3 +130,12 @@ Run `scripts/pollard_record.py due` weekly to surface decided records whose `out
 ```bash
 python3 scripts/pollard_record.py due ./pollard-cases [--as-of YYYY-MM-DD] [--json]
 ```
+
+## Hard Invariants
+
+1. **Two-stage `5C` posture:** Deliberate pre-decision via cross-lab-audited interactive tradeoffs; use `pollard/0.2` + `/pollard:pollard` primarily as the compact (`~40–80` lines) post-decision receipt & `adoption -> outcome` tracker (`decision: null` remains supported when explicitly wanted).
+2. **Never hand-author raw JSON from scratch:** Always scaffold with `scripts/pollard_record.py init` and transition receipts with `record-decision` / `record-adoption` / `record-outcome` / `revise`.
+3. **Receipt-locked states & causal order:** `adoption` and `outcome` MUST remain `"UNKNOWN"` until verified receipts exist and observation windows close; `outcome` cannot leave `"UNKNOWN"` while `adoption` is `"UNKNOWN"`; `decision.decided_at <= adoption.observed_at` is enforced unless `--allow-redecision-after-adoption` is explicitly passed (and `pollard_validate.py` flags inversions with `decision_after_adoption`).
+4. **Separate accounting, zero consensus scores:** Track `distinct_reviewers` and `distinct_evidence_origins` separately; never emit `consensus`, `merged`, `weighted_score`, or `numeric_score`.
+5. **Council parked:** Multi-agent council stays **PARKED** until it beats the single-investigator baseline on `>= 4` unseen cases with independent readers, median review time within `+10%`, and no higher spend.
+6. **Public hygiene:** Synthetic fixtures only in repository examples and tests; zero local user home paths, private hostnames, or personal emails.
