@@ -89,6 +89,7 @@ def _wave3b_files() -> list[Path]:
         VERDICT_LIB,
         ROOT / "commands" / "research.md",
         ROOT / "skills" / "deep-research" / "SKILL.md",
+        ROOT / "skills" / "deep-research" / "GUIDE.md",
         ROOT / "tests" / "test_intersynth_verdict_lib.bats",
         ROOT / "tests" / "test_pollard_wave3b_modules.py",
     ]
@@ -178,7 +179,7 @@ def test_manifests_mcp_ordering_counts_and_zero_collisions():
 
     assert len(plugin["agents"]) == 26
     assert len(plugin["commands"]) == 12
-    assert len(plugin["skills"]) == 15
+    assert len(plugin["skills"]) == 18
     assert list(plugin["mcpServers"].keys()) == ["interdeep", "exa"]
     assert list(kimi["mcpServers"].keys()) == ["interdeep", "exa"]
 
@@ -201,8 +202,8 @@ def test_manifests_mcp_ordering_counts_and_zero_collisions():
 
     for doc_name in ("README.md", "AGENTS.md", "CLAUDE.md"):
         doc = (ROOT / doc_name).read_text(encoding="utf-8")
-        assert "26 " in doc and "12 " in doc and "15 " in doc and "2 MCP" in doc or (
-            "26 " in doc and "12 " in doc and "15 " in doc and "Two MCP" in doc
+        assert "26 " in doc and "12 " in doc and "18 " in doc and "2 MCP" in doc or (
+            "26 " in doc and "12 " in doc and "18 " in doc and "Two MCP" in doc
         ), f"{doc_name} missing updated pollard component counts"
 
 
@@ -264,10 +265,11 @@ def test_lazy_loading_and_protected_hooks_untouched():
 def test_research_command_and_deep_research_skill_canonical_and_shim_refs():
     cmd = (ROOT / "commands" / "research.md").read_text(encoding="utf-8")
     assert "/pollard:research" in cmd
+    assert "pollard:pollard-research" in cmd
     assert "pollard:deep-research" in cmd
     assert "/interdeep:research" in cmd
 
-    skill = (ROOT / "skills" / "deep-research" / "SKILL.md").read_text(encoding="utf-8")
+    skill = (ROOT / "skills" / "deep-research" / "GUIDE.md").read_text(encoding="utf-8")
     assert "/pollard:deep-research" in skill
     assert "pollard:research-planner" in skill
     assert "pollard:source-evaluator" in skill
@@ -284,22 +286,23 @@ def test_research_command_and_deep_research_skill_canonical_and_shim_refs():
 
 
 def test_deep_research_skill_and_active_surfaces_exclude_retired_interject():
-    """deep-research and active surfaces must not invoke retired interject_search
-    or list retired interject as a recommended companion."""
-    skill = (ROOT / "skills" / "deep-research" / "SKILL.md").read_text(encoding="utf-8")
+    """deep-research guide, pollard-research, and active surfaces must not invoke retired
+    interject_search or list retired interject as a recommended companion."""
+    for rel in ("skills/deep-research/GUIDE.md", "skills/pollard-research/SKILL.md"):
+        skill = (ROOT / rel).read_text(encoding="utf-8")
 
-    assert not re.search(r"\binterject_search\b", skill, re.IGNORECASE), (
-        "skills/deep-research/SKILL.md must not invoke retired interject_search"
-    )
-    assert not re.search(r"^\|\s*interject\s*\|", skill, re.MULTILINE | re.IGNORECASE), (
-        "skills/deep-research/SKILL.md must not list retired interject as a companion"
-    )
-    assert not re.search(r"\binterject\b", skill, re.IGNORECASE), (
-        "skills/deep-research/SKILL.md must not reference retired interject"
-    )
-    assert "web_search_exa" in skill
-    assert "WebSearch" in skill
-    assert "export.arxiv.org/api/query" in skill
+        assert not re.search(r"\binterject_search\b", skill, re.IGNORECASE), (
+            f"{rel} must not invoke retired interject_search"
+        )
+        assert not re.search(r"^\|\s*interject\s*\|", skill, re.MULTILINE | re.IGNORECASE), (
+            f"{rel} must not list retired interject as a companion"
+        )
+        assert not re.search(r"\binterject\b", skill, re.IGNORECASE), (
+            f"{rel} must not reference retired interject"
+        )
+        assert "web_search_exa" in skill
+        assert "WebSearch" in skill
+        assert "export.arxiv.org/api/query" in skill
 
     offenders: list[str] = []
     for subdir in ("skills", "agents", "commands"):

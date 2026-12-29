@@ -104,4 +104,4 @@ All in `dialectics/[topic-name]/`:
 - Fresh agents for validation (persona persistence unreliable)
 
 ---
-For edge cases or full reference, read SKILL.md and its references/ directory.
+For edge cases or full reference, read GUIDE.md and its references/ directory (or use `pollard:pollard-peer` in `dialectic` mode).

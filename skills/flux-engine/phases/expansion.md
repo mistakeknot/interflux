@@ -35,8 +35,8 @@ adjacent_finding_count = count of P0+P1 findings from agents adjacent to this ag
 if adjacent_finding_count >= 3:
     redundancy_score += 0.2   # adjacent domains are well-explored
 
-# 4. Low trust signal — agent has poor historical precision
-trust_score = trust_multiplier for this agent (from Step 2.1e, default 1.0)
+# 4. Low trust signal — agent has poor historical precision (default 1.0 when trust feedback unavailable)
+trust_score = 1.0
 if trust_score < 0.5:
     redundancy_score += 0.1   # low-trust agents are weaker candidates
 ```

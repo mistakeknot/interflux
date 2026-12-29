@@ -393,8 +393,9 @@ for fid in m.get('fixtures_detail', []):
     # Fall back to fixtures_dir derivation if manifest detail unavailable
     # Validate manifest path stays within fixtures dir (prevent path redirect via tampered manifest)
     if [[ -n "$manifest_gt" && -f "$manifest_gt" ]]; then
-      _real_gt=$(realpath -m "$manifest_gt")
-      _real_fixtures=$(realpath -m "$fixtures_dir")
+      # python3, not `realpath -m`: macOS realpath has no -m
+      _real_gt=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$manifest_gt")
+      _real_fixtures=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$fixtures_dir")
       if [[ "$_real_gt" == "$_real_fixtures"/* ]]; then
         ground_truth="$manifest_gt"
       else

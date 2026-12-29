@@ -29,7 +29,6 @@ SECRET_SCAN_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "secret-scan.yml"
 # Assembled at runtime so neither the source nor compiled .pyc bytecode carries
 # the literal waiver marker searched by scripts/validate-gitleaks-waivers.sh.
 _WAIVER_MARKER = ":".join(("gitleaks", "allow"))
-_KNOWN_PREEXISTING_FIXTURE_LINE = "tests/structural/test_melange_import_scan.py:309"
 
 
 def _waiver_env(tmp_path: Path, extra: dict[str, str] | None = None) -> dict[str, str]:
@@ -269,31 +268,13 @@ def test_validate_gitleaks_waivers_has_no_unexpected_repo_violations(tmp_path):
         capture_output=True,
         text=True,
     )
-    if result.returncode == 0:
-        return
-    error_lines = [
-        line for line in result.stdout.splitlines() if line.startswith("ERROR ")
-    ]
-    assert error_lines, result.stdout + result.stderr
-    unexpected = [
-        line
-        for line in error_lines
-        if not line.startswith(f"ERROR {_KNOWN_PREEXISTING_FIXTURE_LINE} ")
-    ]
-    assert not unexpected, (
+    assert result.returncode == 0, (
         "Unexpected gitleaks waiver validation failures in repository:\n"
-        + "\n".join(unexpected)
+        + result.stdout
+        + result.stderr
     )
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason=(
-        "Pre-existing unsplit marker literal in "
-        "tests/structural/test_melange_import_scan.py:309 triggers "
-        "scripts/validate-gitleaks-waivers.sh on base b6be900b"
-    ),
-)
 def test_validate_gitleaks_waivers_repo_wide_exits_zero(tmp_path):
     result = subprocess.run(
         ["bash", str(WAIVER_SCRIPT)],

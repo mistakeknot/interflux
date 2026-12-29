@@ -4,7 +4,7 @@
 
 ## Overview
 
-Multi-agent review and research engine — 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 12 commands (incl. pollard), 15 skills (6 canonical aleph-* skills: aleph-flux, aleph-peer, aleph-research, aleph-trace, aleph-dialectic, aleph-agent-arch + pollard-brief + 8 legacy compatibility skills: flux-engine, flux-review-engine, flux-melange-engine, agent-native-architecture, deep-research, dialectic, interpeer-engine, intertrace), 2 MCP servers (interdeep [opt-in], exa). Companion plugin for Clavain. Provides scored triage, LLM-based domain classification, content slicing, knowledge injection, parallel multi-agent research, and quality-tiered agent lifecycle management.
+Multi-agent review and research engine — 26 agents (12 core review + 5 research + 1 melange worker + 8 lazy module specialists), 12 commands (incl. pollard), 18 skills (4 primary Pollard skills: pollard-brief, pollard-review, pollard-research, pollard-peer + 3 internal flux engines: flux-engine, flux-review-engine, flux-melange-engine + 11 forwarding compatibility skills: aleph-flux, aleph-peer, aleph-research, aleph-trace, aleph-dialectic, aleph-agent-arch, agent-native-architecture, deep-research, dialectic, interpeer-engine, intertrace), 2 MCP servers (interdeep [opt-in], exa). Companion plugin for Clavain. Provides scored triage, LLM-based domain classification, content slicing, knowledge injection, parallel multi-agent research, and quality-tiered agent lifecycle management.
 
 ## Protocol Specification
 
@@ -17,7 +17,7 @@ The flux-drive review protocol is documented in `docs/spec/` (flux-drive-spec 1.
 claude --plugin-dir /path/to/pollard
 
 # Validate structure
-ls skills/*/SKILL.md | wc -l          # Should be 9 (3 core engines + pollard-brief + 5 lazy Pollard module skills: agent-native-architecture, deep-research, dialectic, interpeer-engine, intertrace)
+ls skills/*/SKILL.md | wc -l          # Should be 18 (4 primary Pollard skills + 3 internal flux engines + 11 forwarding compatibility skills)
 ls agents/review/*.md | wc -l         # Should be 12
 ls agents/research/*.md | wc -l       # Should be 5
 ls agents/modules/*.md | wc -l        # Should be 8 (agent-native-reviewer, fd-integration, research-planner, source-evaluator, report-compiler, synthesize-review, synthesize-research, synthesize-documents)

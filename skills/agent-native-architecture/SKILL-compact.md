@@ -52,4 +52,4 @@ const tools = [read_file, write_file, list_files, complete_task];
 `references/`: architecture-patterns, files-universal-interface, mcp-tool-design, from-primitives-to-domain-tools, agent-execution-patterns, system-prompt-design, dynamic-context-injection, action-parity-discipline, shared-workspace-architecture, product-implications, agent-native-testing, mobile-patterns, self-modification, refactoring-to-prompt-native
 
 ---
-*For full principles, anti-patterns, and success criteria, read SKILL.md.*
+*For full principles, anti-patterns, and success criteria, read GUIDE.md (or use `pollard:pollard-review` in `agent-native` mode).*

@@ -48,7 +48,7 @@ All JSON inputs and local source/brief files are read non-blocking as regular fi
 | `positions` | No | Optional array of unmerged stance objects (never merged; no `consensus` field) |
 | `recommendation` | Yes | `{id, summary, claim_ids[]}` referencing valid `claims[].id` |
 | `decision` | Yes | `null` (pending) or receipt `{receipt_id, decided_at, status, authority}` |
-| `experiment` | Yes | `{prediction, falsifier}` (optional role-only `owner`, `status`) |
+| `experiment` | Yes | `{prediction, falsifier}` (optional role-only `owner`, `status`, and strict `YYYY-MM-DD` calendar date `check_by`) |
 | `next_checks` | No | Optional array of `{id, description, owner, cost}` for cheap unchecked host facts (`owner` must be a role, not an email/`@handle`; unique `id`) |
 | `adoption` | Yes | `"UNKNOWN"` or receipt `{status: "adopted"\|"modified"\|"rejected", receipt_id, observed_at, evidence_ref}` |
 | `outcome` | Yes | `"UNKNOWN"` or receipt `{status: "helped"\|"neutral"\|"regressed"\|"inconclusive", receipt_id, observed_at, evidence_ref}` |
@@ -94,6 +94,8 @@ python3 scripts/pollard_validate.py path/to/record.json \
   [--previous path/to/prev.json] \
   [--json]
 ```
+
+Set `experiment.check_by` (strict `YYYY-MM-DD`) when recording a decision (`scripts/pollard_record.py init --check-by ...`, `record-decision --check-by ...`, or `revise --check-by ...`), and run `scripts/pollard_record.py due PATH... [--as-of YYYY-MM-DD] [--json]` weekly to list due and undated outcome checks.
 
 ## Graduation Bar for Parked Mechanisms
 

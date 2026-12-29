@@ -2790,3 +2790,715 @@ def test_5c_skill_and_command_post_decision_alignment():
         "PARKED",
     ):
         assert token in c_body, f"commands/pollard.md missing 5C token {token!r}"
+
+
+def test_look_back_first_guidance_in_skill_and_command():
+    """Verify the pre-Stage-1 look-back check appears before Stage 1 in SKILL.md and commands/pollard.md."""
+    _, s_body = _parse_frontmatter(SKILL_MD)
+    _, c_body = _parse_frontmatter(COMMAND_MD)
+
+    s_lower = s_body.lower()
+    c_lower = c_body.lower()
+    assert "look back first" in s_lower
+    assert s_lower.index("look back first") < s_lower.index("stage 1: pre-decision")
+    for token in (
+        "already been decided",
+        "really used",
+        "not found",
+        "where you looked",
+        "already made decision",
+    ):
+        assert token in s_lower, f"skills/pollard-brief/SKILL.md missing look-back token {token!r}"
+
+    assert "look back first" in c_lower
+    assert c_lower.index("look back first") < c_lower.index("stage 1 — pre-decision")
+    for token in (
+        "already decided",
+        "really used",
+        "where you looked",
+        "already made decision",
+    ):
+        assert token in c_lower, f"commands/pollard.md missing look-back token {token!r}"
+
+
+def test_check_by_flag_init_revise_record_decision_and_survival(tmp_path: Path):
+    """--check-by works on init, revise, and record-decision, rejects invalid dates, and survives later revisions."""
+    src_dir, _ = _write_source_doc(tmp_path / "src", "evidence.md")
+
+    # 1. init with valid --check-by
+    case1 = tmp_path / "case-init"
+    rc, payload, stderr = _run_cli(
+        "init",
+        "--out-dir",
+        str(case1),
+        "--id",
+        "POLL-CHK-1",
+        "--owner",
+        "architecture-lead",
+        "--question",
+        "Should we enable feature X?",
+        "--as-of",
+        "2026-12-20T00:00:00Z",
+        "--decision-status",
+        "approved",
+        "--decision-receipt-id",
+        "DEC-CHK-1",
+        "--decision-authority",
+        "platform-lead",
+        "--check-by",
+        "2027-01-15",
+        "--sources-root",
+        str(src_dir),
+        "--source-file",
+        "evidence.md#L1-L2",
+    )
+    assert rc == 0, (payload, stderr)
+    rec1_path = case1 / "record.json"
+    rec1 = json.loads(rec1_path.read_text(encoding="utf-8"))
+    assert rec1["experiment"]["check_by"] == "2027-01-15"
+    assert "2027-01-15" in (case1 / "brief.md").read_text(encoding="utf-8")
+
+    # 2. init with invalid --check-by fails closed without creating files
+    case_bad = tmp_path / "case-bad"
+    rc_bad, payload_bad, _ = _run_cli(
+        "init",
+        "--out-dir",
+        str(case_bad),
+        "--id",
+        "POLL-CHK-BAD",
+        "--owner",
+        "architecture-lead",
+        "--question",
+        "Invalid date?",
+        "--check-by",
+        "2026-02-29",
+        "--sources-root",
+        str(src_dir),
+        "--source-file",
+        "evidence.md#L1-L2",
+    )
+    assert rc_bad == 1
+    assert payload_bad["ok"] is False
+    assert not case_bad.exists()
+
+    # 3. check_by survives record-adoption and record-outcome
+    rec2_path = case1 / "record.v2.json"
+    rc_ad, p_ad, _ = _run_cli(
+        "record-adoption",
+        str(rec1_path),
+        "--out",
+        str(rec2_path),
+        "--as-of",
+        "2026-12-21T00:00:00Z",
+        "--status",
+        "adopted",
+        "--receipt-id",
+        "PR-CHK-1",
+        "--evidence-ref",
+        "pr:1@abcdef12",
+        "--sources-root",
+        str(src_dir),
+        "--brief-root",
+        str(case1),
+    )
+    assert rc_ad == 0, p_ad
+    assert json.loads(rec2_path.read_text(encoding="utf-8"))["experiment"]["check_by"] == "2027-01-15"
+
+    rec3_path = case1 / "record.v3.json"
+    rc_out, p_out, _ = _run_cli(
+        "record-outcome",
+        str(rec2_path),
+        "--out",
+        str(rec3_path),
+        "--as-of",
+        "2026-12-22T00:00:00Z",
+        "--status",
+        "helped",
+        "--receipt-id",
+        "EVAL-CHK-1",
+        "--evidence-ref",
+        "alephspect:summary-1",
+        "--sources-root",
+        str(src_dir),
+        "--brief-root",
+        str(case1),
+    )
+    assert rc_out == 0, p_out
+    assert json.loads(rec3_path.read_text(encoding="utf-8"))["experiment"]["check_by"] == "2027-01-15"
+
+    # 4. record-decision with --check-by and revise with --check-by
+    case2 = tmp_path / "case-dec"
+    rc_i2, p_i2, _ = _run_cli(
+        "init",
+        "--out-dir",
+        str(case2),
+        "--id",
+        "POLL-CHK-2",
+        "--owner",
+        "ops-lead",
+        "--question",
+        "Should we enable feature Y?",
+        "--as-of",
+        "2026-12-20T00:00:00Z",
+        "--sources-root",
+        str(src_dir),
+        "--source-file",
+        "evidence.md#L1-L2",
+    )
+    assert rc_i2 == 0, p_i2
+    c2_v1 = case2 / "record.json"
+    assert "check_by" not in json.loads(c2_v1.read_text(encoding="utf-8"))["experiment"]
+
+    c2_v2 = case2 / "record.v2.json"
+    rc_d2, p_d2, _ = _run_cli(
+        "record-decision",
+        str(c2_v1),
+        "--out",
+        str(c2_v2),
+        "--as-of",
+        "2026-12-21T00:00:00Z",
+        "--receipt-id",
+        "DEC-CHK-2",
+        "--status",
+        "approved",
+        "--authority",
+        "ops-lead",
+        "--check-by",
+        "2027-02-01",
+        "--sources-root",
+        str(src_dir),
+        "--brief-root",
+        str(case2),
+    )
+    assert rc_d2 == 0, p_d2
+    assert json.loads(c2_v2.read_text(encoding="utf-8"))["experiment"]["check_by"] == "2027-02-01"
+
+    c2_v3 = case2 / "record.v3.json"
+    rc_r3, p_r3, _ = _run_cli(
+        "revise",
+        str(c2_v2),
+        "--out",
+        str(c2_v3),
+        "--as-of",
+        "2026-12-22T00:00:00Z",
+        "--check-by",
+        "2027-03-01",
+        "--sources-root",
+        str(src_dir),
+        "--brief-root",
+        str(case2),
+    )
+    assert rc_r3 == 0, p_r3
+    assert json.loads(c2_v3.read_text(encoding="utf-8"))["experiment"]["check_by"] == "2027-03-01"
+
+    # Invalid --check-by on revise fails closed
+    rc_rbad, p_rbad, _ = _run_cli(
+        "revise",
+        str(c2_v3),
+        "--out",
+        str(case2 / "record.bad.json"),
+        "--check-by",
+        "2027-02-30",
+    )
+    assert rc_rbad == 1
+    assert p_rbad["ok"] is False
+    assert not (case2 / "record.bad.json").exists()
+
+
+def test_due_subcommand_filters_revisions_broken_and_symlinks(tmp_path: Path):
+    """due lists due & undated decided records with UNKNOWN outcome, deduplicates by latest as_of, skips broken/non-Pollard/symlinks."""
+    src_dir, _ = _write_source_doc(tmp_path / "src", "evidence.md")
+    scan_dir = tmp_path / "records"
+    scan_dir.mkdir()
+
+    def _make_rec(
+        subdir: str,
+        rec_id: str,
+        *,
+        as_of: str = "2026-12-01T00:00:00Z",
+        owner: str = "architecture-lead",
+        question: str = "Should we adopt option A?",
+        falsifier: str = "Revert if error rate rises.",
+        decided: bool = True,
+        check_by: str | None = None,
+        record_outcome: bool = False,
+        out_name: str = "record.json",
+    ) -> Path:
+        cdir = scan_dir / subdir
+        cmd = [
+            "init",
+            "--out-dir",
+            str(cdir),
+            "--record",
+            str(cdir / out_name),
+            "--id",
+            rec_id,
+            "--owner",
+            owner,
+            "--question",
+            question,
+            "--falsifier",
+            falsifier,
+            "--as-of",
+            as_of,
+            "--sources-root",
+            str(src_dir),
+            "--source-file",
+            "evidence.md#L1-L2",
+        ]
+        if decided:
+            cmd.extend([
+                "--decision-status",
+                "approved",
+                "--decision-receipt-id",
+                f"DEC-{rec_id}",
+                "--decision-authority",
+                "tech-lead",
+            ])
+        if check_by is not None:
+            cmd.extend(["--check-by", check_by])
+        rc, p, err = _run_cli(*cmd)
+        assert rc == 0, (rec_id, p, err)
+        rec_path = cdir / out_name
+        if record_outcome:
+            v2 = cdir / f"{out_name}.v2.json"
+            rc2, p2, _ = _run_cli(
+                "record-adoption",
+                str(rec_path),
+                "--out",
+                str(v2),
+                "--as-of",
+                "2026-12-02T00:00:00Z",
+                "--status",
+                "adopted",
+                "--receipt-id",
+                f"PR-{rec_id}",
+                "--evidence-ref",
+                "pr:1@deadbeef",
+                "--sources-root",
+                str(src_dir),
+                "--brief-root",
+                str(cdir),
+            )
+            assert rc2 == 0, p2
+            v3 = cdir / f"{out_name}.v3.json"
+            rc3, p3, _ = _run_cli(
+                "record-outcome",
+                str(v2),
+                "--out",
+                str(v3),
+                "--as-of",
+                "2026-12-03T00:00:00Z",
+                "--status",
+                "helped",
+                "--receipt-id",
+                f"OUT-{rec_id}",
+                "--evidence-ref",
+                "alephspect:w51",
+                "--sources-root",
+                str(src_dir),
+                "--brief-root",
+                str(cdir),
+            )
+            assert rc3 == 0, p3
+            # Remove intermediate files so this helper tests a single closed record
+            rec_path.unlink()
+            v2.unlink()
+            return v3
+        return rec_path
+
+    # 1. Due (past date)
+    p_past = _make_rec("due-past", "POLL-DUE-PAST", check_by="2026-12-10", owner="ops-lead", question="Past check?", falsifier="Falsifier past.")
+    # 2. Due on the day
+    p_today = _make_rec("due-today", "POLL-DUE-TODAY", check_by="2026-12-26", owner="infra-lead", question="Today check?", falsifier="Falsifier today.")
+    # 3. Not due (future date)
+    _make_rec("not-due", "POLL-NOT-DUE", check_by="2027-01-10")
+    # 4. Missing check_by (decided, UNKNOWN outcome)
+    p_missing = _make_rec("missing-date", "POLL-NO-DATE", check_by=None, owner="data-lead", question="Undated check?", falsifier="Falsifier undated.")
+    # 5. No decision (with and without check_by)
+    _make_rec("no-dec-dated", "POLL-NODEC-1", decided=False, check_by="2026-12-01")
+    _make_rec("no-dec-undated", "POLL-NODEC-2", decided=False, check_by=None)
+    # 6. Outcome already recorded (with and without check_by)
+    _make_rec("done-dated", "POLL-DONE-1", check_by="2026-12-01", record_outcome=True)
+    _make_rec("done-undated", "POLL-DONE-2", check_by=None, record_outcome=True)
+
+    # 7. Several revisions of same id: v1 due, v2 outcome recorded -> excluded
+    rev_closed_v1 = _make_rec("rev-closed", "POLL-REV-CLOSED", as_of="2026-12-01T00:00:00Z", check_by="2026-12-05")
+    rev_closed_v2 = rev_closed_v1.parent / "record.v2.json"
+    rc_rc2, p_rc2, _ = _run_cli(
+        "revise",
+        str(rev_closed_v1),
+        "--out",
+        str(rev_closed_v2),
+        "--as-of",
+        "2026-12-15T00:00:00Z",
+        "--adoption-status",
+        "adopted",
+        "--adoption-receipt-id",
+        "PR-RC",
+        "--adoption-evidence-ref",
+        "pr:rc@1234",
+        "--outcome-status",
+        "helped",
+        "--outcome-receipt-id",
+        "OUT-RC",
+        "--outcome-evidence-ref",
+        "alephspect:rc",
+        "--sources-root",
+        str(src_dir),
+        "--brief-root",
+        str(rev_closed_v1.parent),
+    )
+    assert rc_rc2 == 0, p_rc2
+
+    # 8. Several revisions of same id: v1 missing check_by, v2 adds due check_by -> only v2 counted in due
+    rev_upd_v1 = _make_rec("rev-upd", "POLL-REV-UPD", as_of="2026-12-01T00:00:00Z", check_by=None, falsifier="Falsifier rev.")
+    rev_upd_v2 = rev_upd_v1.parent / "record.v2.json"
+    rc_ru2, p_ru2, _ = _run_cli(
+        "revise",
+        str(rev_upd_v1),
+        "--out",
+        str(rev_upd_v2),
+        "--as-of",
+        "2026-12-05T00:00:00Z",
+        "--check-by",
+        "2026-12-20",
+        "--sources-root",
+        str(src_dir),
+        "--brief-root",
+        str(rev_upd_v1.parent),
+    )
+    assert rc_ru2 == 0, p_ru2
+
+    # 9. Non-Pollard JSON files (skipped silently, not broken)
+    (scan_dir / "package.json").write_text('{"name": "demo", "version": "1.0.0"}\n', encoding="utf-8")
+    (scan_dir / "list.json").write_text("[1, 2, 3]\n", encoding="utf-8")
+
+    # 10. Broken JSON and invalid Pollard record
+    (scan_dir / "broken-syntax.json").write_text("{not valid json\n", encoding="utf-8")
+    (scan_dir / "broken-record.json").write_text('{"schema_version": "pollard/0.2", "id": "BAD"}\n', encoding="utf-8")
+    expected_broken = 2
+    locked_file: Path | None = None
+    if os.geteuid() != 0:
+        locked_file = scan_dir / "unreadable.json"
+        locked_file.write_text('{"schema_version": "pollard/0.2"}\n', encoding="utf-8")
+        locked_file.chmod(0)
+        expected_broken += 1
+
+    # 11. Symlinks (file and directory) pointing to an external due record — must NOT be followed
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    outside_rec = json.loads(p_past.read_text(encoding="utf-8"))
+    outside_rec["id"] = "POLL-SYMLINK-SECRET"
+    (outside / "secret.json").write_text(json.dumps(outside_rec, indent=2) + "\n", encoding="utf-8")
+    (scan_dir / "link-file.json").symlink_to(outside / "secret.json")
+    (scan_dir / "link-dir").symlink_to(outside)
+
+    try:
+        rc_due, payload_due, stderr_due = _run_cli("due", str(scan_dir), "--as-of", "2026-12-26")
+        assert rc_due == 0, (payload_due, stderr_due)
+        assert payload_due["ok"] is True
+        assert payload_due["command"] == "due"
+        assert payload_due["as_of"] == "2026-12-26"
+        assert payload_due["skipped_broken"] == expected_broken
+
+        due_by_id = {item["id"]: item for item in payload_due["due"]}
+        missing_by_id = {item["id"]: item for item in payload_due["missing_check_by"]}
+
+        assert set(due_by_id.keys()) == {"POLL-DUE-PAST", "POLL-DUE-TODAY", "POLL-REV-UPD"}
+        assert set(missing_by_id.keys()) == {"POLL-NO-DATE"}
+        assert "POLL-SYMLINK-SECRET" not in due_by_id
+        assert "POLL-REV-CLOSED" not in due_by_id
+        assert "POLL-NOT-DUE" not in due_by_id
+        assert "POLL-NODEC-1" not in due_by_id
+        assert "POLL-DONE-1" not in due_by_id
+
+        # Check all required fields on each item
+        assert due_by_id["POLL-DUE-PAST"] == {
+            "id": "POLL-DUE-PAST",
+            "owner": "ops-lead",
+            "question": "Past check?",
+            "check_by": "2026-12-10",
+            "falsifier": "Falsifier past.",
+            "path": str(p_past),
+        }
+        assert due_by_id["POLL-DUE-TODAY"]["check_by"] == "2026-12-26"
+        assert due_by_id["POLL-DUE-TODAY"]["path"] == str(p_today)
+        assert due_by_id["POLL-REV-UPD"]["path"] == str(rev_upd_v2)
+        assert missing_by_id["POLL-NO-DATE"] == {
+            "id": "POLL-NO-DATE",
+            "owner": "data-lead",
+            "question": "Undated check?",
+            "check_by": None,
+            "falsifier": "Falsifier undated.",
+            "path": str(p_missing),
+        }
+
+        # Direct symlink path arg is also not followed
+        rc_sym, p_sym, _ = _run_cli("due", str(scan_dir / "link-file.json"), "--as-of", "2026-12-26")
+        assert rc_sym == 0, p_sym
+        assert p_sym["due"] == []
+        assert p_sym["missing_check_by"] == []
+
+        # Human-readable output exits 0 and shows all required fields and broken count
+        proc_txt = subprocess.run(
+            [sys.executable, str(RECORD_CLI), "due", str(scan_dir), "--as-of", "2026-12-26"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc_txt.returncode == 0, proc_txt.stderr
+        for tok in (
+            "POLL-DUE-PAST",
+            "ops-lead",
+            "Past check?",
+            "2026-12-10",
+            "Falsifier past.",
+            str(p_past),
+            "POLL-NO-DATE",
+            f"{expected_broken} broken",
+        ):
+            assert tok in proc_txt.stdout, (tok, proc_txt.stdout)
+
+        # Empty directory exits 0 with nothing due
+        empty_dir = tmp_path / "empty"
+        empty_dir.mkdir()
+        rc_empty, p_empty, _ = _run_cli("due", str(empty_dir), "--as-of", "2026-12-26")
+        assert rc_empty == 0, p_empty
+        assert p_empty["due"] == []
+        assert p_empty["missing_check_by"] == []
+        assert p_empty["skipped_broken"] == 0
+
+        # Invalid --as-of fails closed
+        rc_inv, p_inv, _ = _run_cli("due", str(empty_dir), "--as-of", "2026-02-29")
+        assert rc_inv == 1
+        assert p_inv["ok"] is False
+    finally:
+        if locked_file is not None:
+            locked_file.chmod(stat.S_IRUSR | stat.S_IWUSR)
+
+    # Skill and CLI reference mention check_by and weekly due
+    cli_ref_text = (ROOT / "skills" / "pollard-brief" / "references" / "cli-procedures.md").read_text(encoding="utf-8")
+    skill_text = SKILL_MD.read_text(encoding="utf-8")
+    assert "check_by" in skill_text and "due" in skill_text and "weekly" in skill_text.lower()
+    assert "check_by" in cli_ref_text and "due" in cli_ref_text and "weekly" in cli_ref_text.lower()
+
+
+def test_cross_lab_reader_selection_guidance_in_skill_command_and_cli_ref():
+    """Verify outside-reader family guidance appears once in SKILL.md, commands/pollard.md, and cli-procedures.md."""
+    cli_ref = ROOT / "skills" / "pollard-brief" / "references" / "cli-procedures.md"
+    for path in (SKILL_MD, COMMAND_MD, cli_ref):
+        text = path.read_text(encoding="utf-8")
+        lower = text.lower()
+        assert lower.count("prefer a gemini reader") == 1, f"{path.relative_to(ROOT)} should state Gemini reader preference once"
+        for token in (
+            "when claude did the work",
+            "reading the material fresh",
+            "not told to argue against it",
+            "other authors",
+            "gemini is unavailable",
+            "author's own family",
+            "advice, not a replacement",
+        ):
+            assert token in lower, f"{path.relative_to(ROOT)} missing reader guidance token {token!r}"
+        # Commit-message-only benchmark numbers must not leak into user-facing docs
+        assert "16.5" not in text and "13.2" not in text
+
+
+def test_due_rejects_symlinked_parent_preserves_submicrosecond_precision_and_handles_surrogates(
+    tmp_path: Path,
+):
+    """Regression test for R1 findings #1 (symlinked parent), #3 (7th-digit precision & equal-ts tie), #4 (surrogates)."""
+    src_dir, _ = _write_source_doc(tmp_path / "src", "evidence.md")
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
+
+    def _init_rec(target: Path, rec_id: str, as_of: str, check_by: str) -> Path:
+        rc, p, err = _run_cli(
+            "init",
+            "--out-dir",
+            str(target.parent),
+            "--record",
+            str(target),
+            "--id",
+            rec_id,
+            "--owner",
+            "ops-lead",
+            "--question",
+            "Ship change?",
+            "--falsifier",
+            "Revert if broken.",
+            "--as-of",
+            as_of,
+            "--check-by",
+            check_by,
+            "--decision-status",
+            "approved",
+            "--decision-receipt-id",
+            f"DEC-{rec_id}",
+            "--decision-authority",
+            "tech-lead",
+            "--sources-root",
+            str(src_dir),
+            "--source-file",
+            "evidence.md#L1-L2",
+        )
+        assert rc == 0, (p, err)
+        return target
+
+    # 1. Symlinked parent directory pointing to a regular file must NOT be followed
+    outside = tmp_path / "outside-parent"
+    outside.mkdir()
+    outside_rec = _init_rec(outside / "rec.json", "POLL-SYM-PARENT", "2026-12-01T00:00:00Z", "2026-12-10")
+    link_parent = tmp_path / "link-parent"
+    link_parent.symlink_to(outside)
+    rc_sp, p_sp, _ = _run_cli("due", str(link_parent / "rec.json"), "--as-of", "2026-12-26")
+    assert rc_sp == 0, p_sp
+    assert p_sp["due"] == []
+    assert p_sp["missing_check_by"] == []
+    assert outside_rec.exists()
+
+    # 2. Sub-microsecond (7th fractional digit) precision: later revision closes outcome
+    prec_dir = tmp_path / "prec"
+    prec_dir.mkdir()
+    rec_early = _init_rec(
+        prec_dir / "a-early.json",
+        "POLL-PREC-1",
+        "2026-12-01T00:00:00.0000001Z",
+        "2026-12-10",
+    )
+    rec_late = prec_dir / "b-late.json"
+    # Create a closed revision differing only in the 7th fractional-second digit
+    late_data = json.loads(rec_early.read_text(encoding="utf-8"))
+    late_data["as_of"] = "2026-12-01T00:00:00.0000002Z"
+    late_data["adoption"] = {
+        "status": "adopted",
+        "receipt_id": "PR-PREC-1",
+        "observed_at": "2026-12-01T00:00:00.0000002Z",
+        "evidence_ref": "pr:1@deadbeef",
+    }
+    late_data["outcome"] = {
+        "status": "helped",
+        "receipt_id": "OUT-PREC-1",
+        "observed_at": "2026-12-01T00:00:00.0000002Z",
+        "evidence_ref": "metric:ok",
+    }
+    rec_late.write_text(json.dumps(late_data, indent=2) + "\n", encoding="utf-8")
+
+    rc_fwd, p_fwd, _ = _run_cli("due", str(rec_early), str(rec_late), "--as-of", "2026-12-26")
+    rc_rev, p_rev, _ = _run_cli("due", str(rec_late), str(rec_early), "--as-of", "2026-12-26")
+    assert rc_fwd == 0 and rc_rev == 0
+    assert p_fwd["due"] == [] and p_rev["due"] == []
+
+    # Conflicting equal timestamps must produce identical output in both argument orders (fail-safe: keeps due)
+    eq_dir = tmp_path / "equal-ts"
+    eq_dir.mkdir()
+    eq_open = _init_rec(
+        eq_dir / "a-open.json",
+        "POLL-EQ-1",
+        "2026-12-01T00:00:00.1234567Z",
+        "2026-12-10",
+    )
+    eq_closed = eq_dir / "b-closed.json"
+    eq_closed_data = json.loads(eq_open.read_text(encoding="utf-8"))
+    eq_closed_data["adoption"] = late_data["adoption"]
+    eq_closed_data["outcome"] = late_data["outcome"]
+    eq_closed.write_text(json.dumps(eq_closed_data, indent=2) + "\n", encoding="utf-8")
+
+    rc_eq1, p_eq1, _ = _run_cli("due", str(eq_open), str(eq_closed), "--as-of", "2026-12-26")
+    rc_eq2, p_eq2, _ = _run_cli("due", str(eq_closed), str(eq_open), "--as-of", "2026-12-26")
+    assert rc_eq1 == 0 and rc_eq2 == 0
+    assert p_eq1["due"] == p_eq2["due"]
+    assert [item["id"] for item in p_eq1["due"]] == ["POLL-EQ-1"]
+
+    # 3. Unpaired Unicode surrogate in a record field is skipped consistently (never aborts plain-text scan)
+    surr_dir = tmp_path / "surrogate"
+    surr_dir.mkdir()
+    good_rec = _init_rec(surr_dir / "good.json", "POLL-GOOD-1", "2026-12-01T00:00:00Z", "2026-12-10")
+    raw_surr = good_rec.read_text(encoding="utf-8").replace("POLL-GOOD-1", "POLL-SURR-1").replace(
+        "Ship change?", "Bad surrogate \\ud800 question?"
+    )
+    (surr_dir / "surrogate.json").write_text(raw_surr, encoding="utf-8")
+
+    rc_sj, p_sj, _ = _run_cli("due", str(surr_dir), "--as-of", "2026-12-26")
+    assert rc_sj == 0, p_sj
+    assert [item["id"] for item in p_sj["due"]] == ["POLL-GOOD-1"]
+    assert p_sj["skipped_broken"] == 1
+
+    proc_st = subprocess.run(
+        [sys.executable, str(RECORD_CLI), "due", str(surr_dir), "--as-of", "2026-12-26"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_st.returncode == 0, proc_st.stderr
+    assert "POLL-GOOD-1" in proc_st.stdout
+    assert "POLL-SURR-1" not in proc_st.stdout
+    assert "1 broken record skipped" in proc_st.stdout
+
+    # 4. Deeply nested malformed JSON (600 nested arrays) must not abort scan with RecursionError
+    deep_dir = tmp_path / "deep-nested"
+    deep_dir.mkdir()
+    _init_rec(deep_dir / "valid.json", "POLL-DEEP-VALID", "2026-12-01T00:00:00Z", "2026-12-10")
+    nested = "[" * 600 + "]" * 600
+    (deep_dir / "deep.json").write_text(
+        '{"schema_version": "pollard/0.2", "nested": ' + nested + "}\n",
+        encoding="utf-8",
+    )
+    rc_dj, p_dj, err_dj = _run_cli("due", str(deep_dir), "--as-of", "2026-12-26")
+    assert rc_dj == 0, (p_dj, err_dj)
+    assert [item["id"] for item in p_dj["due"]] == ["POLL-DEEP-VALID"]
+    assert p_dj["skipped_broken"] == 1
+    proc_dt = subprocess.run(
+        [sys.executable, str(RECORD_CLI), "due", str(deep_dir), "--as-of", "2026-12-26"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_dt.returncode == 0, proc_dt.stderr
+    assert "POLL-DEEP-VALID" in proc_dt.stdout
+    assert "1 broken record skipped" in proc_dt.stdout
+
+    # 5. Equal-timestamp revisions differing only in check_by (due vs future): fail-safe keeps due in both orders
+    eq_cb_dir = tmp_path / "equal-check-by"
+    (eq_cb_dir / "due").mkdir(parents=True)
+    (eq_cb_dir / "future").mkdir(parents=True)
+    eq_due = _init_rec(
+        eq_cb_dir / "due" / "a-due.json",
+        "POLL-EQ-CB",
+        "2026-12-01T00:00:00Z",
+        "2026-12-20",
+    )
+    eq_future = _init_rec(
+        eq_cb_dir / "future" / "b-future.json",
+        "POLL-EQ-CB",
+        "2026-12-01T00:00:00Z",
+        "2027-01-26",
+    )
+    rc_cb1, p_cb1, _ = _run_cli("due", str(eq_due), str(eq_future), "--as-of", "2026-12-26")
+    rc_cb2, p_cb2, _ = _run_cli("due", str(eq_future), str(eq_due), "--as-of", "2026-12-26")
+    assert rc_cb1 == 0 and rc_cb2 == 0
+    assert p_cb1["due"] == p_cb2["due"]
+    assert [item["check_by"] for item in p_cb1["due"]] == ["2026-12-20"]
+
+    # 6. Duplicate path aliases (relative vs absolute) produce identical display path in both argument orders
+    alias_dir = tmp_path / "alias-order"
+    alias_dir.mkdir()
+    alias_abs = _init_rec(alias_dir / "rec.json", "POLL-ALIAS-1", "2026-12-01T00:00:00Z", "2026-12-10")
+    alias_rel = Path("rec.json")
+    proc_a1 = subprocess.run(
+        [sys.executable, str(RECORD_CLI), "due", str(alias_abs), str(alias_rel), "--as-of", "2026-12-26", "--json"],
+        cwd=str(alias_dir),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    proc_a2 = subprocess.run(
+        [sys.executable, str(RECORD_CLI), "due", str(alias_rel), str(alias_abs), "--as-of", "2026-12-26", "--json"],
+        cwd=str(alias_dir),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_a1.returncode == 0 and proc_a2.returncode == 0
+    assert json.loads(proc_a1.stdout) == json.loads(proc_a2.stdout)

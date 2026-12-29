@@ -20,8 +20,8 @@ def test_skill_count(skills_dir):
         d for d in skills_dir.iterdir()
         if d.is_dir() and (d / "SKILL.md").exists()
     )
-    assert len(dirs) == 15, (
-        f"Expected 15 skills (6 canonical aleph-* + pollard-brief + 8 legacy compat), found {len(dirs)}: {[d.name for d in dirs]}"
+    assert len(dirs) == 18, (
+        f"Expected 18 skills (4 primary Pollard + 3 internal flux engines + 11 forwarding compat), found {len(dirs)}: {[d.name for d in dirs]}"
     )
 
 

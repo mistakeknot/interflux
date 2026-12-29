@@ -2,10 +2,11 @@
 """Offline, deterministic CLI helper for brief-first pollard/0.2 workflows.
 
 Scaffolds a one-page Markdown brief alongside a compact pollard/0.2 JSON
-appendix (`init`) and applies receipt-locked `decision`, `adoption`, `outcome`,
+appendix (`init`), applies receipt-locked `decision`, `adoption`, `outcome`,
 and `status_changes` transitions (`revise`, `record-decision`,
 `record-adoption`, `record-outcome`) with fail-closed `pollard_validate.py
---previous` verification prior to atomic write.
+--previous` verification prior to atomic write, and scans records for due
+outcome checks (`due`).
 
 Zero external dependencies (Python stdlib only), zero network calls, zero model
 invocations, and zero host verdict mutations.
@@ -322,6 +323,7 @@ def _render_brief_markdown(
     limits: list[str],
     prediction: str,
     falsifier: str,
+    check_by: str | None = None,
     next_check_desc: str,
     next_check_owner: str,
     next_check_cost: str,
@@ -356,6 +358,7 @@ def _render_brief_markdown(
     else:
         status_summary = "`pending` / `UNKNOWN` / `UNKNOWN`"
         decision_section = ""
+    check_by_line = f"- **Check by:** {_format_md_code(check_by)}\n" if check_by else ""
     return (
         f"# Pollard Brief: {_escape_md_line(record_id)}\n\n"
         f"- **As of:** {_format_md_code(as_of)}\n"
@@ -376,7 +379,8 @@ def _render_brief_markdown(
         f"- **Next check (`CHK-1`, {_format_md_code(next_check_owner)}, {_format_md_code(next_check_cost)}):** {_escape_md_line(next_check_desc)}\n\n"
         f"## Prediction & Falsifier\n\n"
         f"- **Prediction:** {_escape_md_line(prediction)}\n"
-        f"- **Falsifier:** {_escape_md_line(falsifier)}\n\n"
+        f"- **Falsifier:** {_escape_md_line(falsifier)}\n"
+        f"{check_by_line}\n"
         f"## Escalation & Review\n\n"
         f"- Post-decision receipt & `adoption -> outcome` tracker (`pollard/0.2` appendix in `record.json`; pre-decision deliberation uses cross-lab-audited interactive tradeoffs).\n"
         f"- Escalate only on genuine contradiction or high stakes (`/pollard:interpeer` or `/pollard:dialectic`; multi-agent council remains parked until the 4-case Graduation Bar passes).\n"
@@ -801,6 +805,11 @@ def _cmd_init(args: argparse.Namespace) -> int:
     _validate_optional_clean_text(args.recommendation, "--recommendation")
     _validate_optional_clean_text(args.prediction, "--prediction")
     _validate_optional_clean_text(args.falsifier, "--falsifier")
+    _validate_optional_clean_text(args.check_by, "--check-by")
+    if args.check_by is not None and pv._parse_iso_date(args.check_by) is None:
+        raise RecordError(
+            f"--check-by: must be a real calendar date in strict YYYY-MM-DD format, got {args.check_by!r}"
+        )
     _validate_optional_clean_text(args.next_check, "--next-check")
     _validate_optional_clean_text(args.next_check_owner, "--next-check-owner")
     _validate_clean_text(args.next_check_cost, "--next-check-cost")
@@ -1042,6 +1051,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
         limits=limits,
         prediction=prediction,
         falsifier=falsifier,
+        check_by=args.check_by,
         next_check_desc=next_check_desc,
         next_check_owner=next_check_owner,
         next_check_cost=next_check_cost,
@@ -1087,6 +1097,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
                 "prediction": prediction,
                 "falsifier": falsifier,
                 "owner": args.owner,
+                **({"check_by": args.check_by} if args.check_by is not None else {}),
             },
             "next_checks": [
                 {
@@ -1195,6 +1206,7 @@ def _apply_revision(
     allow_redecision_after_adoption: bool,
     as_of_arg: str | None,
     insight_ref: str | None,
+    check_by: str | None = None,
     upgrade_to_0_2: bool,
     decision_receipt: dict[str, str] | None,
     adoption_receipt: dict[str, str] | None,
@@ -1218,6 +1230,11 @@ def _apply_revision(
     # P3-11: sanitize all CLI text/receipt arguments before touching disk.
     _validate_optional_clean_text(as_of_arg, "--as-of")
     _validate_optional_clean_text(insight_ref, "--insight-ref")
+    _validate_optional_clean_text(check_by, "--check-by")
+    if check_by is not None and pv._parse_iso_date(check_by) is None:
+        raise RecordError(
+            f"--check-by: must be a real calendar date in strict YYYY-MM-DD format, got {check_by!r}"
+        )
     for item in git_repos_raw or ():
         _validate_clean_text(item, "--git-repos")
     for oid in remove_settled:
@@ -1244,6 +1261,7 @@ def _apply_revision(
             adoption_receipt is not None,
             outcome_receipt is not None,
             insight_ref is not None,
+            check_by is not None,
             upgrade_to_0_2,
             bool(status_change_specs),
             bool(remove_settled),
@@ -1296,6 +1314,12 @@ def _apply_revision(
 
     if insight_ref is not None:
         updated["insight_ref"] = insight_ref
+
+    if check_by is not None:
+        exp_obj = updated.get("experiment")
+        if not isinstance(exp_obj, dict):
+            raise RecordError("baseline experiment is not an object")
+        exp_obj["check_by"] = check_by
 
     superseded_receipts: list[dict[str, Any]] = []
 
@@ -1581,6 +1605,263 @@ def _apply_revision(
     return _emit_result(result_payload, as_json=as_json)
 
 
+def _contains_surrogate(obj: Any) -> bool:
+    """Return True if any string anywhere in obj contains an unpaired UTF-16 surrogate (iterative)."""
+    stack: list[Any] = [obj]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, str):
+            if any(0xD800 <= ord(ch) <= 0xDFFF for ch in current):
+                return True
+        elif isinstance(current, dict):
+            for k, v in current.items():
+                stack.append(k)
+                stack.append(v)
+        elif isinstance(current, list):
+            stack.extend(current)
+    return False
+
+
+def _collect_due_candidate_files(paths: list[Path]) -> tuple[list[Path], int]:
+    """Walk files and directories without following symlinks at any path component."""
+    seen_files: dict[tuple[int, int], Path] = {}
+    seen_dirs: set[tuple[int, int]] = set()
+    skipped_unreadable = 0
+    o_dir = getattr(os, "O_DIRECTORY", 0)
+    o_nofollow = getattr(os, "O_NOFOLLOW", 0)
+    o_cloexec = getattr(os, "O_CLOEXEC", 0)
+
+    def _record_file(key: tuple[int, int], path: Path) -> None:
+        prev = seen_files.get(key)
+        if prev is None or str(path) < str(prev):
+            seen_files[key] = path
+
+    def _visit_dir_fd(dir_fd: int, display_dir: Path) -> None:
+        nonlocal skipped_unreadable
+        try:
+            with os.scandir(dir_fd) as it:
+                entries = sorted(it, key=lambda e: e.name)
+        except OSError:
+            skipped_unreadable += 1
+            return
+        for entry in entries:
+            try:
+                if entry.is_symlink():
+                    continue
+                st = entry.stat(follow_symlinks=False)
+            except OSError:
+                skipped_unreadable += 1
+                continue
+            child_display = display_dir / entry.name
+            if stat.S_ISDIR(st.st_mode):
+                key = (st.st_dev, st.st_ino)
+                if key in seen_dirs:
+                    continue
+                try:
+                    sub_fd = os.open(
+                        entry.name,
+                        os.O_RDONLY | o_dir | o_nofollow | o_cloexec,
+                        dir_fd=dir_fd,
+                    )
+                except OSError:
+                    if not pv._lstat_is_symlink(entry.name, dir_fd=dir_fd):
+                        skipped_unreadable += 1
+                    continue
+                try:
+                    sub_st = os.fstat(sub_fd)
+                    if not stat.S_ISDIR(sub_st.st_mode):
+                        continue
+                    sub_key = (sub_st.st_dev, sub_st.st_ino)
+                    if sub_key not in seen_dirs:
+                        seen_dirs.add(sub_key)
+                        _visit_dir_fd(sub_fd, child_display)
+                finally:
+                    os.close(sub_fd)
+            elif stat.S_ISREG(st.st_mode):
+                if not entry.name.lower().endswith(".json"):
+                    continue
+                _record_file((st.st_dev, st.st_ino), child_display)
+
+    for p in sorted(paths, key=str):
+        _validate_clean_path_arg(p, "PATH")
+        try:
+            fd, st = pv._open_path_no_symlinks(p, want_dir=None)
+        except pv.SymlinkPathError:
+            continue
+        except OSError:
+            skipped_unreadable += 1
+            continue
+        try:
+            if stat.S_ISDIR(st.st_mode):
+                key = (st.st_dev, st.st_ino)
+                if key not in seen_dirs:
+                    seen_dirs.add(key)
+                    _visit_dir_fd(fd, p)
+            elif stat.S_ISREG(st.st_mode):
+                _record_file((st.st_dev, st.st_ino), p)
+        finally:
+            os.close(fd)
+
+    candidates = sorted(seen_files.values(), key=str)
+    return candidates, skipped_unreadable
+
+
+def _due_record_tiebreak_key(
+    as_of_ns: tuple[datetime, int],
+    rec: dict[str, Any],
+    rec_path: Path,
+    as_of_date: Any,
+) -> tuple[tuple[datetime, int], int, str, str]:
+    """Deterministic, input-order-independent ranking for revisions of the same record id.
+
+    Preserves full 1..9-digit fractional-second RFC3339 precision. On conflicting
+    equal timestamps, ranks fail-safely by due eligibility (due now > missing
+    check_by > future check_by > undecided/closed) before canonical digest and path.
+    """
+    due_tier = 0
+    if rec.get("decision") is not None and rec.get("outcome") == "UNKNOWN":
+        exp = rec.get("experiment") or {}
+        check_by = exp.get("check_by")
+        if check_by is None:
+            due_tier = 2
+        else:
+            check_by_date = pv._parse_iso_date(check_by)
+            if check_by_date is not None and check_by_date <= as_of_date:
+                due_tier = 3
+            else:
+                due_tier = 1
+    canonical = json.dumps(rec, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return (as_of_ns, due_tier, digest, str(rec_path))
+
+
+def _cmd_due(args: argparse.Namespace) -> int:
+    _validate_optional_clean_text(args.as_of, "--as-of")
+    if args.as_of is not None:
+        as_of_date = pv._parse_iso_date(args.as_of)
+        if as_of_date is None:
+            raise RecordError(
+                f"--as-of: must be a real calendar date in strict YYYY-MM-DD format, got {args.as_of!r}"
+            )
+        as_of_str = args.as_of
+    else:
+        as_of_date = _utc_now().date()
+        as_of_str = as_of_date.isoformat()
+
+    candidates, skipped_broken = _collect_due_candidate_files(list(args.paths))
+
+    latest_by_id: dict[
+        str, tuple[tuple[tuple[datetime, int], int, str, str], Path, dict[str, Any]]
+    ] = {}
+
+    for candidate in candidates:
+        try:
+            data = pv.load_strict_json(candidate, reject_symlinks=True)
+        except pv.SymlinkPathError:
+            continue
+        except (pv.StrictJSONError, OSError, UnicodeError, ValueError, RuntimeError):
+            skipped_broken += 1
+            continue
+
+        if not isinstance(data, dict):
+            continue
+        raw_schema = data.get("schema_version")
+        if not (isinstance(raw_schema, str) and raw_schema.startswith("pollard/")):
+            continue
+
+        if _contains_surrogate(data):
+            skipped_broken += 1
+            continue
+
+        report = pv.validate_record(data)
+        if not report.get("ok"):
+            skipped_broken += 1
+            continue
+
+        rec_id = data["id"]
+        as_of_ns = pv._parse_utc_rfc3339_ns(data["as_of"])
+        if as_of_ns is None:
+            skipped_broken += 1
+            continue
+
+        rank = _due_record_tiebreak_key(as_of_ns, data, candidate, as_of_date)
+        prev = latest_by_id.get(rec_id)
+        if prev is None or rank > prev[0]:
+            latest_by_id[rec_id] = (rank, candidate, data)
+
+    due_items: list[dict[str, Any]] = []
+    missing_items: list[dict[str, Any]] = []
+
+    for rec_id in sorted(latest_by_id.keys()):
+        _, rec_path, rec = latest_by_id[rec_id]
+        if rec.get("decision") is None:
+            continue
+        if rec.get("outcome") != "UNKNOWN":
+            continue
+
+        exp = rec.get("experiment") or {}
+        check_by = exp.get("check_by")
+        entry = {
+            "id": rec["id"],
+            "owner": rec["owner"],
+            "question": rec["question"],
+            "check_by": check_by,
+            "falsifier": exp.get("falsifier", ""),
+            "path": str(rec_path),
+        }
+        if check_by is None:
+            missing_items.append(entry)
+        else:
+            check_by_date = pv._parse_iso_date(check_by)
+            if check_by_date is not None and check_by_date <= as_of_date:
+                due_items.append(entry)
+
+    due_items.sort(key=lambda item: (item["check_by"], item["id"], item["path"]))
+    missing_items.sort(key=lambda item: (item["id"], item["path"]))
+
+    payload: dict[str, Any] = {
+        "ok": True,
+        "command": "due",
+        "as_of": as_of_str,
+        "due": due_items,
+        "missing_check_by": missing_items,
+        "skipped_broken": skipped_broken,
+    }
+    if args.json:
+        print(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True))
+    else:
+        print(
+            _safe_text_for_stderr(
+                f"due (as of {as_of_str}): {len(due_items)} due, "
+                f"{len(missing_items)} missing check_by, "
+                f"{skipped_broken} broken record{'s' if skipped_broken != 1 else ''} skipped"
+            )
+        )
+        if due_items:
+            print(f"\nDue ({len(due_items)}):")
+            for item in due_items:
+                print(
+                    _safe_text_for_stderr(
+                        f"- {item['id']} | owner: {item['owner']} | "
+                        f"check_by: {item['check_by']} | path: {item['path']}"
+                    )
+                )
+                print(_safe_text_for_stderr(f"  question: {item['question']}"))
+                print(_safe_text_for_stderr(f"  falsifier: {item['falsifier']}"))
+        if missing_items:
+            print(f"\nMissing check_by ({len(missing_items)}):")
+            for item in missing_items:
+                print(
+                    _safe_text_for_stderr(
+                        f"- {item['id']} | owner: {item['owner']} | "
+                        f"check_by: (none) | path: {item['path']}"
+                    )
+                )
+                print(_safe_text_for_stderr(f"  question: {item['question']}"))
+                print(_safe_text_for_stderr(f"  falsifier: {item['falsifier']}"))
+    return 0
+
+
 def _extract_optional_group(
     args: argparse.Namespace,
     *,
@@ -1717,6 +1998,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--recommendation", default=None, help="Recommendation summary")
     p_init.add_argument("--prediction", default=None, help="Experiment prediction")
     p_init.add_argument("--falsifier", default=None, help="Concrete experiment falsifier")
+    p_init.add_argument(
+        "--check-by",
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="Optional outcome check date (strict YYYY-MM-DD) recorded in experiment.check_by",
+    )
     p_init.add_argument("--next-check", default=None, help="Initial next_checks[0].description")
     p_init.add_argument("--next-check-owner", default=None, help="Initial next_checks[0].owner role")
     p_init.add_argument("--next-check-cost", default="~2m local check", help="Initial next_checks[0].cost")
@@ -1777,6 +2064,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_rev.add_argument("--decision-status", default=None)
     p_rev.add_argument("--decision-authority", default=None)
     p_rev.add_argument("--decided-at", default=None)
+    p_rev.add_argument(
+        "--check-by",
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="Set or update experiment.check_by (strict YYYY-MM-DD, pollard/0.2)",
+    )
     p_rev.add_argument("--adoption-status", default=None, choices=sorted(pv.ADOPTION_STATUSES))
     p_rev.add_argument("--adoption-receipt-id", default=None)
     p_rev.add_argument("--adoption-evidence-ref", default=None)
@@ -1811,6 +2104,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_dec.add_argument("--authority", required=True, help="Decision authority role or system")
     p_dec.add_argument("--decided-at", default=None, help="RFC 3339 UTC timestamp (default: revision as_of)")
     p_dec.add_argument(
+        "--check-by",
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="Optional outcome check date (strict YYYY-MM-DD) recorded in experiment.check_by (pollard/0.2)",
+    )
+    p_dec.add_argument(
         "--allow-redecision-after-adoption",
         action="store_true",
         help="Explicitly allow decision.decided_at to postdate an existing adoption.observed_at",
@@ -1843,6 +2142,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_out.add_argument("--evidence-ref", required=True, help="Pinned evaluation/telemetry evidence reference")
     p_out.add_argument("--observed-at", default=None, help="RFC 3339 UTC timestamp (default: revision as_of)")
 
+    # due
+    p_due = subparsers.add_parser(
+        "due",
+        help="Read-only scan for decided records with UNKNOWN outcome that are due or missing check_by",
+    )
+    p_due.add_argument(
+        "paths",
+        nargs="+",
+        type=Path,
+        metavar="PATH",
+        help="One or more Pollard record files or folders to search (symlinks are not followed)",
+    )
+    p_due.add_argument(
+        "--as-of",
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="Cutoff date in strict YYYY-MM-DD format (default: today UTC)",
+    )
+    p_due.add_argument("--json", action="store_true", help="Emit machine-readable JSON result")
+
     return parser
 
 
@@ -1855,6 +2174,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.subcommand == "init":
             return _cmd_init(args)
+
+        if args.subcommand == "due":
+            return _cmd_due(args)
 
         if args.subcommand == "revise":
             decision = _extract_optional_group(
@@ -1898,6 +2220,7 @@ def main(argv: list[str] | None = None) -> int:
                 allow_redecision_after_adoption=args.allow_redecision_after_adoption,
                 as_of_arg=args.as_of,
                 insight_ref=args.insight_ref,
+                check_by=args.check_by,
                 upgrade_to_0_2=args.upgrade_to_0_2,
                 decision_receipt=decision,
                 adoption_receipt=adoption,
@@ -1932,6 +2255,7 @@ def main(argv: list[str] | None = None) -> int:
                 allow_redecision_after_adoption=args.allow_redecision_after_adoption,
                 as_of_arg=args.as_of,
                 insight_ref=args.insight_ref,
+                check_by=args.check_by,
                 upgrade_to_0_2=False,
                 decision_receipt=decision,
                 adoption_receipt=None,
@@ -1966,6 +2290,7 @@ def main(argv: list[str] | None = None) -> int:
                 allow_redecision_after_adoption=False,
                 as_of_arg=args.as_of,
                 insight_ref=args.insight_ref,
+                check_by=None,
                 upgrade_to_0_2=False,
                 decision_receipt=None,
                 adoption_receipt=adoption,
@@ -2000,6 +2325,7 @@ def main(argv: list[str] | None = None) -> int:
                 allow_redecision_after_adoption=False,
                 as_of_arg=args.as_of,
                 insight_ref=args.insight_ref,
+                check_by=None,
                 upgrade_to_0_2=False,
                 decision_receipt=None,
                 adoption_receipt=None,

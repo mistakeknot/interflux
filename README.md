@@ -73,11 +73,12 @@ agents/
                      synthesize-research, synthesize-documents)
   melange-worker.md       Goal-seeking melange worker agent
   fluxbench-discover.md   Weekly model discovery agent spec
-skills/            15 skills: 6 canonical Aleph skills (aleph-flux, aleph-peer, aleph-research,
-                     aleph-trace, aleph-dialectic, aleph-agent-arch) + 1 brief-first Pollard workflow
-                     skill (pollard-brief) + 8 legacy compatibility skills (flux-engine,
-                     flux-review-engine, flux-melange-engine, agent-native-architecture,
-                     deep-research, dialectic, interpeer-engine, intertrace)
+skills/            18 skills: 4 primary Pollard skills (pollard-brief, pollard-review,
+                     pollard-research, pollard-peer) + 3 internal flux engines (flux-engine,
+                     flux-review-engine, flux-melange-engine) + 11 forwarding compatibility skills
+                     (aleph-flux, aleph-peer, aleph-research, aleph-trace, aleph-dialectic,
+                     aleph-agent-arch, agent-native-architecture, deep-research, dialectic,
+                     interpeer-engine, intertrace; the five long guides live at GUIDE.md)
 commands/          12 commands (flux-drive, flux-research, flux-review, flux-melange, flux-gen,
                      flux-explore, flux-agent, fetch-findings, agent-native-audit, interpeer,
                      pollard, research)

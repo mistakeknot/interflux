@@ -65,4 +65,4 @@ review remains a gate, with no cached-dispatcher or arbitrary-model substitution
 - Form independent opinions before reading external responses
 
 ---
-*For full prompt templates, error handling, and Oracle CLI reference, read SKILL.md.*
+*For full prompt templates, error handling, and Oracle CLI reference, read GUIDE.md (or use `pollard:pollard-peer` in `peer` mode).*

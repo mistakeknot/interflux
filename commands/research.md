@@ -7,9 +7,9 @@ argument-hint: "[quick|balanced|deep] <research query>"
 
 # /pollard:research
 
-Start a deep research session. This command invokes the `pollard:deep-research` (`deep-research`) skill with optional depth control.
+Start a deep research session. This command invokes the `pollard:pollard-research` (`skills/pollard-research/SKILL.md`; longer guide at `skills/deep-research/GUIDE.md`) skill with optional depth control.
 
-*(Compatibility shim: `/interdeep:research` remains valid while the standalone `interdeep` plugin is installed.)*
+*(Compatibility shims: `pollard:deep-research` forwards here, and `/interdeep:research` remains valid while the standalone `interdeep` plugin is installed.)*
 
 ## Usage
 
@@ -32,7 +32,7 @@ Start a deep research session. This command invokes the `pollard:deep-research` 
 ## Behavior
 
 1. Parse the first argument as a depth mode if it matches `quick`, `balanced`, or `deep`. Otherwise treat the entire argument as the query and use `balanced` as default.
-2. Invoke the `pollard:deep-research` skill (`skills/deep-research/`) with the parsed query and depth mode.
+2. Invoke the `pollard:pollard-research` skill (`skills/pollard-research/SKILL.md`, with longer guide at `skills/deep-research/GUIDE.md`) with the parsed query and depth mode.
 3. The skill handles the full research pipeline: orient, search, extract, synthesize, persist.
 4. Returns a structured markdown report in the chat.
 

@@ -77,8 +77,8 @@ baseline_findings=$(jq -c '.findings // []' "$baseline")
 # The 180-line Hungarian / severity / gate logic now lives in a testable Python
 # module — see scripts/tests/test_fluxbench_score.py. This shell wrapper just
 # materializes the JSON inputs and invokes the script.
-_fb_model_tmp=$(mktemp --suffix=-model-findings.json)
-_fb_baseline_tmp=$(mktemp --suffix=-baseline-findings.json)
+_fb_model_tmp=$(mktemp)
+_fb_baseline_tmp=$(mktemp)
 trap 'rm -f "$_fb_model_tmp" "$_fb_baseline_tmp"' EXIT
 printf '%s' "$model_findings" > "$_fb_model_tmp"
 printf '%s' "$baseline_findings" > "$_fb_baseline_tmp"

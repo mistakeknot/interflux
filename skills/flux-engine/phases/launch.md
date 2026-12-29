@@ -65,13 +65,13 @@ export CLAVAIN_REVIEW_DEPTH="$REVIEW_DEPTH"
 CLAVAIN_COMPOSE_PLAN=$(compose_dispatch "${CLAVAIN_BEAD_ID:-}" "${PHASE:-review}") || CLAVAIN_COMPOSE_PLAN=""
 ```
 
-If `CLAVAIN_COMPOSE_PLAN` returns agents (`compose_has_agents`), the plan is **authoritative** — skip Steps 2.0.5–2.1e, write document to temp files (Step 2.1c), dispatch agents from the plan with their assigned `model:` values, and skip to Step 2.3. If Composer is unavailable or returns no agents, fall through to Steps 2.0.5–2.2.
+If `CLAVAIN_COMPOSE_PLAN` returns agents (`compose_has_agents`), the plan is **authoritative** — skip Steps 2.0.5–2.1d, write document to temp files (Step 2.1c), dispatch agents from the plan with their assigned `model:` values (respecting safety floors: `fd-safety` and `fd-correctness` never go below sonnet), and skip to Step 2.3. If Composer is unavailable or returns no agents, fall through to Steps 2.0.5–2.2.
 
 ### Step 2.0.5: Resolve agent models
 
 **Skip if `COMPOSER_ACTIVE=1`** — Composer plan includes model assignments.
 
-Source Clavain's `lib-routing.sh` (find in `~/.claude/plugins/cache/*/clavain/*/scripts/`). Measure complexity signals: `REVIEW_TOKENS` (file chars / 4), `REVIEW_FILE_COUNT` (git diff --name-only | wc -l), `REVIEW_DEPTH=1`. Call `routing_resolve_agents --phase "$PHASE" --agents "agent1,agent2" --prompt-tokens "$REVIEW_TOKENS" --file-count "$REVIEW_FILE_COUNT" --reasoning-depth "$REVIEW_DEPTH"` → returns JSON model map. Pass `model:` to each Agent tool call. Fallback: if lib-routing.sh unavailable, agents use frontmatter defaults. Progressive enhancement, never a gate.
+Source Clavain's `lib-routing.sh` (find in `~/.claude/plugins/cache/*/clavain/*/scripts/`). Measure complexity signals: `REVIEW_TOKENS` (file chars / 4), `REVIEW_FILE_COUNT` (git diff --name-only | wc -l), `REVIEW_DEPTH=1`. Call `routing_resolve_agents --phase "$PHASE" --agents "agent1,agent2" --prompt-tokens "$REVIEW_TOKENS" --file-count "$REVIEW_FILE_COUNT" --reasoning-depth "$REVIEW_DEPTH"` → returns JSON model map. Pass `model:` to each Agent tool call. Fallback: if lib-routing.sh unavailable, agents use frontmatter defaults. Progressive enhancement, never a gate. Safety floors: `fd-safety` and `fd-correctness` never go below sonnet.
 
 ### Step 2.1: Retrieve knowledge context
 
@@ -163,10 +163,6 @@ AGENT_NAME = <the agent's short name, e.g., fd-safety>
 ```
 
 The orchestrator performs string substitution when building the Task prompt — replacing `{FINDINGS_HELPER}` with the absolute path and `{AGENT_NAME}` with the agent's short name. Same pattern as `{OUTPUT_DIR}` and `{REVIEW_FILE}`.
-
-### Step 2.1e: Apply trust multiplier (intertrust feedback) [review only]
-
-OPTIONAL — read `references/progressive-enhancements.md` § Step 2.1e for the trust score loading and multiplication protocol. Multiply each agent's raw triage score by its trust score (1.0 if unavailable). Safety floors: fd-safety and fd-correctness never below sonnet.
 
 ### Step 2.1b: Prepare sliced content for agent prompts [review only]
 
@@ -287,7 +283,7 @@ A persistently-transient agent (still 429 after a small bounded number of re-enq
 
 **Condition**: Use this step when `DISPATCH_MODE = task` (default).
 
-Launch Stage 1 agents (top 2-3 by triage score, after trust multiplier) as parallel Task calls with `run_in_background: true`. Stage 1 typically dispatches 2-3 agents and is well under the cap; the cap matters once Stage 2 expansion piles on more agents (see `phases/expansion.md`).
+Launch Stage 1 agents (top 2-3 by triage score) as parallel Task calls with `run_in_background: true`. Stage 1 typically dispatches 2-3 agents and is well under the cap; the cap matters once Stage 2 expansion piles on more agents (see `phases/expansion.md`).
 
 Wait for Stage 1 agents to complete (use the monitoring from Step 2.3).
 

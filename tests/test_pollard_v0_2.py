@@ -2328,3 +2328,93 @@ def test_r5_opus_nb_deep_git_root_containment_all_5_bypass_layouts(tmp_path: Pat
     r_ok_ext = pv.validate_record(_rec("ok-ext-wt"), git_repos={"ok-ext-wt": ext_wt})
     assert r_ok_ext["ok"] is True, r_ok_ext["errors"]
     assert r_ok_ext["sources_verified"] is True
+
+
+def test_experiment_check_by_valid_invalid_and_v01_rejected(tmp_path: Path):
+    """experiment.check_by is optional strict YYYY-MM-DD in pollard/0.2 only and rejected in pollard/0.1."""
+    _, sha = _write_file(tmp_path / "sources", "notes/doc1.md", "1\n2\n3\n4\n")
+
+    # Records without check_by (or with null) remain valid in pollard/0.2
+    rec_omitted = _base_v02_record(sha, brief_ref=None, sources_root=None)
+    assert "check_by" not in rec_omitted["experiment"]
+    assert pv.validate_record(rec_omitted)["ok"] is True
+
+    rec_null = _base_v02_record(sha, brief_ref=None, sources_root=None)
+    rec_null["experiment"]["check_by"] = None
+    assert pv.validate_record(rec_null)["ok"] is True
+
+    # Valid calendar dates pass (including leap day)
+    for valid_date in ("2026-12-26", "2024-02-29", "2027-01-01"):
+        rec_ok = _base_v02_record(sha, brief_ref=None, sources_root=None)
+        rec_ok["experiment"]["check_by"] = valid_date
+        r = pv.validate_record(rec_ok)
+        assert r["ok"] is True, (valid_date, r["errors"])
+
+    # Invalid dates and malformed formats fail closed
+    for bad_date in (
+        "2026-02-29",
+        "2026-04-31",
+        "2026-13-01",
+        "2026-00-10",
+        "2026-1-5",
+        "2026-12-26T00:00:00Z",
+        "2026-12-26\n",
+        " 2026-12-26 ",
+        "",
+        "not-a-date",
+        20261226,
+        "\u0662\u0660\u0662\u0666-\u0661\u0662-\u0662\u0666",
+    ):
+        rec_bad = _base_v02_record(sha, brief_ref=None, sources_root=None)
+        rec_bad["experiment"]["check_by"] = bad_date
+        r_bad = pv.validate_record(rec_bad)
+        assert r_bad["ok"] is False, (bad_date, r_bad)
+        assert any("experiment.check_by" in e for e in r_bad["errors"]), (bad_date, r_bad["errors"])
+
+    # pollard/0.1 rejects experiment.check_by as an unknown field
+    rec_v01 = {
+        "schema_version": "pollard/0.1",
+        "id": "pollard-v01-checkby",
+        "as_of": "2026-12-19T08:00:00Z",
+        "owner": "pollard-lead",
+        "visibility": "public",
+        "question": "Does pollard/0.1 reject check_by?",
+        "sources": [
+            {
+                "id": "src-doc-1",
+                "uri": "notes/doc1.md",
+                "version": "v1",
+                "sha256": sha,
+                "assessment": "Synthetic note.",
+            }
+        ],
+        "claims": [
+            {
+                "id": "CLM-1",
+                "statement": "Synthetic claim.",
+                "kind": "fact",
+                "supports": ["src-doc-1@L1"],
+                "evidence_kind": "reproduced_test",
+                "confidence": "medium",
+                "counter": [{"id": "OBJ-1", "summary": "Counter."}],
+                "limits": ["Synthetic only."],
+            }
+        ],
+        "recommendation": {"id": "REC-1", "summary": "Test.", "claim_ids": ["CLM-1"]},
+        "decision": None,
+        "experiment": {
+            "prediction": "Predict.",
+            "falsifier": "Falsify.",
+            "check_by": "2027-01-15",
+        },
+        "adoption": "UNKNOWN",
+        "outcome": "UNKNOWN",
+    }
+    r_v01 = pv.validate_record(rec_v01)
+    assert r_v01["ok"] is False
+    assert any("experiment.check_by" in e and "unknown field" in e for e in r_v01["errors"]), r_v01["errors"]
+
+    # Contract docs mention check_by and weekly due
+    spec_text = SPEC.read_text(encoding="utf-8")
+    assert "check_by" in spec_text
+    assert "due" in spec_text and "weekly" in spec_text.lower()

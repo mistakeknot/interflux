@@ -1,6 +1,6 @@
 ---
 name: flux-review-engine
-description: Invoked from /flux-review — runs multi-track deep review across semantic-distance tiers (adjacent → orthogonal → distant → esoteric), parallel flux-drive dispatch, and cross-track synthesis. Internal engine; users invoke via the slash command.
+description: Internal engine for /flux-review; runs multi-track review across semantic-distance tiers.
 ---
 
 # Flux-Review — Multi-Track Deep Review Engine

@@ -23,15 +23,15 @@ Conduct a comprehensive review of the codebase against agent-native architecture
 
 ### Step 1: Load the Agent-Native Skill
 
-First, invoke the agent-native-architecture skill to understand all principles:
+First, invoke `pollard:pollard-review` in `agent-native` mode (read `skills/pollard-review/modes/agent-native.md` and the full guide at `skills/agent-native-architecture/GUIDE.md`) to understand all principles:
 
 ```
-/pollard:agent-native-architecture
+pollard:pollard-review (mode: agent-native)
 ```
 
-*(Compatibility shim: `/intercraft:agent-native-architecture` remains valid while the standalone `intercraft` plugin is installed.)*
+*(Compatibility shims: `/pollard:agent-native-architecture` forwards here, and `/intercraft:agent-native-architecture` remains valid while the standalone `intercraft` plugin is installed.)*
 
-Select option 7 (action parity) to load the full reference material.
+Read `skills/agent-native-architecture/references/action-parity-discipline.md` (option 7 in `GUIDE.md`) to load the full action-parity reference material.
 
 ### Step 2: Launch Parallel Sub-Agents
 

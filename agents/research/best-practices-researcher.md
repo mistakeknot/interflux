@@ -25,7 +25,7 @@ You are an expert technology researcher. Discover, analyze, and synthesize best 
 
 Before going online, check if curated knowledge exists:
 1. Glob for `**/**/SKILL.md` and `~/.claude/skills/**/SKILL.md`
-2. Match topic to available skills (Rails → `dhh-rails-style`, Frontend → `frontend-design`, AI → `agent-native-architecture`, etc.)
+2. Match topic to available skills (Rails → `dhh-rails-style`, Frontend → `frontend-design`, AI → `pollard-review` (`agent-native` mode), etc.)
 3. Read relevant SKILL.md files, extract patterns and Do/Don't guidelines
 4. If skills provide comprehensive guidance, summarize and deliver. Otherwise proceed to Phase 2.
 

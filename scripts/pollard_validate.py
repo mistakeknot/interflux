@@ -8,6 +8,7 @@ docs/spec/contracts/pollard-0.2.md for the contracts.
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -16,7 +17,7 @@ import stat
 import subprocess
 import sys
 import unicodedata
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -40,6 +41,7 @@ EXTERNAL_URI_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://")
 RFC3339_UTC_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|\+00:00)$"
 )
+ISO_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
 HTML_ENTITY_RE = re.compile(
@@ -163,7 +165,9 @@ POSITION_ALLOWED = frozenset(
 )
 RECOMMENDATION_ALLOWED = frozenset({"id", "summary", "claim_ids"})
 DECISION_ALLOWED = frozenset({"receipt_id", "decided_at", "status", "authority"})
-EXPERIMENT_ALLOWED = frozenset({"prediction", "falsifier", "owner", "status"})
+EXPERIMENT_ALLOWED_0_1 = frozenset({"prediction", "falsifier", "owner", "status"})
+EXPERIMENT_ALLOWED_0_2 = EXPERIMENT_ALLOWED_0_1 | frozenset({"check_by"})
+EXPERIMENT_ALLOWED = EXPERIMENT_ALLOWED_0_1
 NEXT_CHECK_ALLOWED = frozenset({"id", "description", "owner", "cost"})
 RECEIPT_STATE_ALLOWED = frozenset(
     {"status", "receipt_id", "observed_at", "evidence_ref"}
@@ -190,19 +194,127 @@ def _reject_non_finite(token: str) -> Any:
     raise StrictJSONError(f"non-finite JSON numeric constant rejected: {token!r}")
 
 
-def _read_regular_file_nonblocking(path: Path, max_bytes: int) -> bytes:
-    """Read a regular file up to max_bytes without blocking on FIFOs/devices/sockets."""
-    st = os.stat(path)
-    if not stat.S_ISREG(st.st_mode):
-        raise OSError(f"not a regular file: {path}")
-    if st.st_size > max_bytes:
-        raise ValueError(
-            f"file {path} size {st.st_size} bytes exceeds maximum {max_bytes} bytes"
-        )
-    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
-    fd = os.open(str(path), flags)
+class SymlinkPathError(OSError):
+    """Raised when a path or any parent component is a symbolic link."""
+
+
+def _lstat_is_symlink(name: str, *, dir_fd: int | None = None) -> bool:
     try:
-        fst = os.fstat(fd)
+        st = os.lstat(name, dir_fd=dir_fd) if dir_fd is not None else os.lstat(name)
+    except OSError:
+        return False
+    return stat.S_ISLNK(st.st_mode)
+
+
+def _open_path_no_symlinks(
+    path: Path, *, want_dir: bool | None = None
+) -> tuple[int, os.stat_result]:
+    """Open path component-by-component with O_NOFOLLOW; reject symlinks at any component."""
+    o_dir = getattr(os, "O_DIRECTORY", 0)
+    o_nofollow = getattr(os, "O_NOFOLLOW", 0)
+    o_cloexec = getattr(os, "O_CLOEXEC", 0)
+    o_nonblock = getattr(os, "O_NONBLOCK", 0)
+
+    if path.is_absolute():
+        cur_fd = os.open("/", os.O_RDONLY | o_dir | o_cloexec)
+        parts = [part for part in path.parts[1:] if part and part != "."]
+    else:
+        cur_fd = os.open(".", os.O_RDONLY | o_dir | o_cloexec)
+        parts = [part for part in path.parts if part and part != "."]
+
+    try:
+        if not parts:
+            fst = os.fstat(cur_fd)
+            if want_dir is False:
+                raise OSError(errno.EISDIR, "is a directory", str(path))
+            fd = cur_fd
+            cur_fd = -1
+            return fd, fst
+
+        for part in parts[:-1]:
+            if _lstat_is_symlink(part, dir_fd=cur_fd):
+                raise SymlinkPathError(
+                    errno.ELOOP, f"symlink component rejected: {path}"
+                )
+            try:
+                next_fd = os.open(
+                    part,
+                    os.O_RDONLY | o_dir | o_nofollow | o_cloexec,
+                    dir_fd=cur_fd,
+                )
+            except OSError as exc:
+                if exc.errno in (errno.ELOOP, errno.EMLINK, errno.ENOTDIR) and _lstat_is_symlink(
+                    part, dir_fd=cur_fd
+                ):
+                    raise SymlinkPathError(
+                        errno.ELOOP, f"symlink component rejected: {path}"
+                    ) from exc
+                raise
+            os.close(cur_fd)
+            cur_fd = next_fd
+
+        final = parts[-1]
+        st = os.lstat(final, dir_fd=cur_fd)
+        if stat.S_ISLNK(st.st_mode):
+            raise SymlinkPathError(errno.ELOOP, f"symlink rejected: {path}")
+
+        is_dir = stat.S_ISDIR(st.st_mode)
+        if want_dir is True or (want_dir is None and is_dir):
+            flags = os.O_RDONLY | o_dir | o_nofollow | o_cloexec
+        else:
+            flags = os.O_RDONLY | o_nonblock | o_nofollow | o_cloexec
+
+        try:
+            final_fd = os.open(final, flags, dir_fd=cur_fd)
+        except OSError as exc:
+            if exc.errno in (errno.ELOOP, errno.EMLINK) or _lstat_is_symlink(
+                final, dir_fd=cur_fd
+            ):
+                raise SymlinkPathError(
+                    errno.ELOOP, f"symlink rejected: {path}"
+                ) from exc
+            raise
+
+        try:
+            fst = os.fstat(final_fd)
+            if stat.S_ISLNK(fst.st_mode):
+                raise SymlinkPathError(errno.ELOOP, f"symlink rejected: {path}")
+            if want_dir is True and not stat.S_ISDIR(fst.st_mode):
+                raise OSError(errno.ENOTDIR, f"not a directory: {path}")
+            if want_dir is False and not stat.S_ISREG(fst.st_mode):
+                raise OSError(f"not a regular file: {path}")
+        except BaseException:
+            os.close(final_fd)
+            raise
+        return final_fd, fst
+    finally:
+        if cur_fd >= 0:
+            try:
+                os.close(cur_fd)
+            except OSError:
+                pass
+
+
+def _read_regular_file_nonblocking(
+    path: Path, max_bytes: int, *, reject_symlinks: bool = False
+) -> bytes:
+    """Read a regular file up to max_bytes without blocking on FIFOs/devices/sockets."""
+    if reject_symlinks:
+        fd, fst = _open_path_no_symlinks(path, want_dir=False)
+    else:
+        st = os.stat(path)
+        if not stat.S_ISREG(st.st_mode):
+            raise OSError(f"not a regular file: {path}")
+        if st.st_size > max_bytes:
+            raise ValueError(
+                f"file {path} size {st.st_size} bytes exceeds maximum {max_bytes} bytes"
+            )
+        flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
+        fd = os.open(str(path), flags)
+        fst = None
+    try:
+        if fst is None:
+            fst = os.fstat(fd)
         if not stat.S_ISREG(fst.st_mode):
             raise OSError(f"not a regular file: {path}")
         if fst.st_size > max_bytes:
@@ -225,10 +337,14 @@ def _read_regular_file_nonblocking(path: Path, max_bytes: int) -> bytes:
     return raw_bytes
 
 
-def load_strict_json(path: Path) -> Any:
+def load_strict_json(path: Path, *, reject_symlinks: bool = False) -> Any:
     """Read UTF-8 JSON fail-closed: rejects FIFOs/non-regular files, duplicate keys, NaN, huge ints, deep recursion."""
     try:
-        raw_bytes = _read_regular_file_nonblocking(path, MAX_SOURCE_FILE_BYTES)
+        raw_bytes = _read_regular_file_nonblocking(
+            path, MAX_SOURCE_FILE_BYTES, reject_symlinks=reject_symlinks
+        )
+    except SymlinkPathError:
+        raise
     except ValueError as exc:
         raise StrictJSONError(f"JSON {exc}") from exc
     except OSError as exc:
@@ -301,8 +417,36 @@ def _parse_utc_rfc3339(value: Any) -> datetime | None:
     return parsed
 
 
+def _parse_utc_rfc3339_ns(value: Any) -> tuple[datetime, int] | None:
+    """Parse strict UTC RFC3339 preserving full 1..9-digit fractional-second precision."""
+    parsed = _parse_utc_rfc3339(value)
+    if parsed is None:
+        return None
+    assert isinstance(value, str)
+    whole = parsed.replace(microsecond=0)
+    dot = value.find(".")
+    if dot == -1:
+        return (whole, 0)
+    end = value.find("Z", dot)
+    if end == -1:
+        end = value.find("+", dot)
+    frac = value[dot + 1 : end]
+    return (whole, int(frac.ljust(9, "0")))
+
+
 def _is_utc_iso8601(value: Any) -> bool:
     return _parse_utc_rfc3339(value) is not None
+
+
+def _parse_iso_date(value: Any) -> date | None:
+    if not isinstance(value, str):
+        return None
+    if ISO_DATE_RE.fullmatch(value) is None:
+        return None
+    try:
+        return date(int(value[0:4]), int(value[5:7]), int(value[8:10]))
+    except ValueError:
+        return None
 
 
 def _count_lines(text: str) -> int:
@@ -1644,6 +1788,7 @@ def validate_record(
     source_allowed = SOURCE_ALLOWED_0_2 if is_v02 else SOURCE_ALLOWED_0_1
     claim_allowed = CLAIM_ALLOWED_0_2 if is_v02 else CLAIM_ALLOWED_0_1
     counter_allowed = COUNTER_ALLOWED_0_2 if is_v02 else COUNTER_ALLOWED_0_1
+    experiment_allowed = EXPERIMENT_ALLOWED_0_2 if is_v02 else EXPERIMENT_ALLOWED_0_1
 
     _check_keys(record, top_level_allowed, "root", errors)
     for req in sorted(TOP_LEVEL_REQUIRED):
@@ -2238,7 +2383,7 @@ def validate_record(
             "root.experiment: required object with prediction and falsifier"
         )
     else:
-        _check_keys(exp, EXPERIMENT_ALLOWED, "experiment", errors)
+        _check_keys(exp, experiment_allowed, "experiment", errors)
         if not _is_non_empty_str(exp.get("prediction")):
             errors.append("experiment.prediction: required non-empty string")
         if not _is_non_empty_str(exp.get("falsifier")):
@@ -2255,6 +2400,11 @@ def validate_record(
         if "status" in exp and exp["status"] is not None:
             if not _is_non_empty_str(exp["status"]):
                 errors.append("experiment.status: must be non-empty string")
+        if is_v02 and "check_by" in exp and exp["check_by"] is not None:
+            if _parse_iso_date(exp["check_by"]) is None:
+                errors.append(
+                    f"experiment.check_by: must be a real calendar date in strict YYYY-MM-DD format, got {exp['check_by']!r}"
+                )
 
     # 6. Receipt-locked adoption & outcome (+ causal ordering / consistency)
     adopt_status, adopt_dt = _validate_receipt_state(

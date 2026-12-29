@@ -63,9 +63,9 @@ of a redaction marker. The marker is imported from the existing hook module
 without invoking its entry point. Known transformed quotes are unverifiable.
 Optional quote `provenance.text_state` is `original`, `transformed` or `unknown`;
 `original_text_sha256` may retain a digest of original bytes. An imported row is
-one with `source.import` (the import branch contract), or explicit
-`source_type: "imported"`. Without original quote provenance it yields
-`transformation_unknown`. Raw imported output is never used to recover originals.
+one with `source.import`, or explicit `source_type: "imported"`. Without
+original quote provenance it yields `transformation_unknown`. Raw imported
+output is never used to recover originals.
 Explicit document attribution or a parsed location identifying a different
 document yields `out_of_scope`, without forcing exit 1.
 Location paths use the same canonicalization as document identities. A bare
@@ -175,8 +175,8 @@ Profiles belong to their target project. Only independently authored synthetic
 profiles and fixtures belong here. Private target acceptance uses pinned source
 bytes and count-only reports, independently checking heading/syntax counts and
 line ownership. Document-derived text, transcripts and review bodies stay out of
-public artifacts. Live melange integration is a separate change after the import
-contract lands; these tools are independently usable now.
+public artifacts. Live melange integration is a separate change; these tools
+are independently usable now.
 
 ## Verification
 
