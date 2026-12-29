@@ -2049,6 +2049,7 @@ def test_pollard_brief_skill_and_command_registration_and_zero_collision():
 
     cli_ref_body = (ROOT / "skills" / "pollard-brief" / "references" / "cli-procedures.md").read_text(encoding="utf-8")
     assert "references/cli-procedures.md" in s_body
+    s_lower = s_body.lower()
     for token in (
         "scripts/pollard_record.py",
         "scripts/pollard_validate.py",
@@ -2059,6 +2060,13 @@ def test_pollard_brief_skill_and_command_registration_and_zero_collision():
         '"UNKNOWN"',
     ):
         assert token in s_body, f"skills/pollard-brief/SKILL.md missing {token!r}"
+    for safeguard in (
+        "no unapproved paid api spend",
+        "within budget",
+        "observation windows close",
+        "before writing or updating any receipt",
+    ):
+        assert safeguard in s_lower, f"skills/pollard-brief/SKILL.md missing safeguard {safeguard!r}"
 
     # Detailed 5-workflow escalation ladder, #Lstart-Lend provenance, Graduation Bar, and receipt CLI live in cli-procedures.md
     for token in (
@@ -2818,8 +2826,10 @@ def test_look_back_first_guidance_in_skill_and_command():
 
     s_lower = s_body.lower()
     c_lower = c_body.lower()
-    assert "look back first" in s_lower
-    assert s_lower.index("look back first") < s_lower.index("weigh options, then get one outside reader")
+    look_back_h2 = re.search(r"^##\s+.*look back first", s_lower, re.M)
+    deliberation_h2 = re.search(r"^##\s+.*outside reader", s_lower, re.M)
+    assert look_back_h2 and deliberation_h2
+    assert look_back_h2.start() < deliberation_h2.start()
     for token in (
         "already been decided",
         "really used",

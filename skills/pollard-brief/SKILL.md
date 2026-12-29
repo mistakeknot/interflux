@@ -22,13 +22,13 @@ Skip this step only when recording an already made decision, adoption, or outcom
 ## 2. Weigh Options, Then Get One Outside Reader
 
 1. **Frame the choice simply:** State the options, key trade-offs, assumptions, what you did not check (`limits`), and what would prove the choice wrong (`falsifier`). Cite exact files/lines where facts come from the repo.
-2. **Get one independent outside reader** from a different model family than the author:
+2. **Get one independent outside reader** from a different model family than the author (with **no unapproved paid API spend**):
    - When Claude did the work, prefer a Gemini reader reading the material fresh and not told to argue against it. For other authors, use any other model family. If Gemini is unavailable, use another family and say so; never use the author's own family. This is advice, not a replacement for a review that a project requires.
-3. **Escalate only when needed:** If the outside reader uncovers a genuine contradiction or high-stakes deadlock, use `pollard:pollard-peer` (`/pollard:interpeer` or `/pollard:dialectic`). Multi-agent councils stay parked.
+3. **Escalate only when needed (within budget):** If the outside reader uncovers a genuine contradiction or high-stakes deadlock, escalate within budget to `pollard:pollard-peer` (`/pollard:interpeer` or `/pollard:dialectic`). Multi-agent councils stay parked.
 
 ## 3. Recording a Decision & Outcome Checks (Optional)
 
-Only load [references/cli-procedures.md](references/cli-procedures.md) when you need to write a structured `pollard/0.2` decision receipt, update adoption/outcome state, or run weekly due checks (`scripts/pollard_record.py due`).
+**Read [references/cli-procedures.md](references/cli-procedures.md) before writing or updating any receipt.** Skip it unless you need to write a structured `pollard/0.2` decision receipt, update adoption/outcome state, or run weekly due checks (`scripts/pollard_record.py due`).
 
 - Never hand-author raw `record.json` files — always use `scripts/pollard_record.py` and validate with `scripts/pollard_validate.py`.
-- Keep `adoption` and `outcome` at `"UNKNOWN"` until verified receipts exist; set `--check-by YYYY-MM-DD` (`experiment.check_by`) when recording a decision so it shows up in weekly `due` checks.
+- Keep `adoption` and `outcome` at `"UNKNOWN"` until verified receipts exist and observation windows close; set `--check-by YYYY-MM-DD` (`experiment.check_by`) when recording a decision so it shows up in weekly `due` checks.
