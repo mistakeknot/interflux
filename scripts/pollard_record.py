@@ -1605,17 +1605,31 @@ def _apply_revision(
     return _emit_result(result_payload, as_json=as_json)
 
 
+def _contains_surrogate(obj: Any) -> bool:
+    """Return True if any string anywhere in obj contains an unpaired UTF-16 surrogate."""
+    if isinstance(obj, str):
+        return any(0xD800 <= ord(ch) <= 0xDFFF for ch in obj)
+    if isinstance(obj, dict):
+        return any(_contains_surrogate(k) or _contains_surrogate(v) for k, v in obj.items())
+    if isinstance(obj, list):
+        return any(_contains_surrogate(item) for item in obj)
+    return False
+
+
 def _collect_due_candidate_files(paths: list[Path]) -> tuple[list[Path], int]:
-    """Walk files and directories without following symlinks; return (candidate_files, skipped_unreadable)."""
+    """Walk files and directories without following symlinks at any path component."""
     candidates: list[Path] = []
     seen_files: set[tuple[int, int]] = set()
     seen_dirs: set[tuple[int, int]] = set()
     skipped_unreadable = 0
+    o_dir = getattr(os, "O_DIRECTORY", 0)
+    o_nofollow = getattr(os, "O_NOFOLLOW", 0)
+    o_cloexec = getattr(os, "O_CLOEXEC", 0)
 
-    def _visit_dir(dir_path: Path) -> None:
+    def _visit_dir_fd(dir_fd: int, display_dir: Path) -> None:
         nonlocal skipped_unreadable
         try:
-            with os.scandir(dir_path) as it:
+            with os.scandir(dir_fd) as it:
                 entries = sorted(it, key=lambda e: e.name)
         except OSError:
             skipped_unreadable += 1
@@ -1628,40 +1642,80 @@ def _collect_due_candidate_files(paths: list[Path]) -> tuple[list[Path], int]:
             except OSError:
                 skipped_unreadable += 1
                 continue
+            child_display = display_dir / entry.name
             if stat.S_ISDIR(st.st_mode):
                 key = (st.st_dev, st.st_ino)
-                if key not in seen_dirs:
-                    seen_dirs.add(key)
-                    _visit_dir(Path(entry.path))
+                if key in seen_dirs:
+                    continue
+                try:
+                    sub_fd = os.open(
+                        entry.name,
+                        os.O_RDONLY | o_dir | o_nofollow | o_cloexec,
+                        dir_fd=dir_fd,
+                    )
+                except OSError:
+                    if not pv._lstat_is_symlink(entry.name, dir_fd=dir_fd):
+                        skipped_unreadable += 1
+                    continue
+                try:
+                    sub_st = os.fstat(sub_fd)
+                    if not stat.S_ISDIR(sub_st.st_mode):
+                        continue
+                    sub_key = (sub_st.st_dev, sub_st.st_ino)
+                    if sub_key not in seen_dirs:
+                        seen_dirs.add(sub_key)
+                        _visit_dir_fd(sub_fd, child_display)
+                finally:
+                    os.close(sub_fd)
             elif stat.S_ISREG(st.st_mode):
                 if not entry.name.lower().endswith(".json"):
                     continue
                 key = (st.st_dev, st.st_ino)
                 if key not in seen_files:
                     seen_files.add(key)
-                    candidates.append(Path(entry.path))
+                    candidates.append(child_display)
 
     for p in paths:
         _validate_clean_path_arg(p, "PATH")
         try:
-            st = os.lstat(p)
+            fd, st = pv._open_path_no_symlinks(p, want_dir=None)
+        except pv.SymlinkPathError:
+            continue
         except OSError:
             skipped_unreadable += 1
             continue
-        if stat.S_ISLNK(st.st_mode):
-            continue
-        if stat.S_ISDIR(st.st_mode):
-            key = (st.st_dev, st.st_ino)
-            if key not in seen_dirs:
-                seen_dirs.add(key)
-                _visit_dir(p)
-        elif stat.S_ISREG(st.st_mode):
-            key = (st.st_dev, st.st_ino)
-            if key not in seen_files:
-                seen_files.add(key)
-                candidates.append(p)
+        try:
+            if stat.S_ISDIR(st.st_mode):
+                key = (st.st_dev, st.st_ino)
+                if key not in seen_dirs:
+                    seen_dirs.add(key)
+                    _visit_dir_fd(fd, p)
+            elif stat.S_ISREG(st.st_mode):
+                key = (st.st_dev, st.st_ino)
+                if key not in seen_files:
+                    seen_files.add(key)
+                    candidates.append(p)
+        finally:
+            os.close(fd)
 
+    candidates.sort(key=str)
     return candidates, skipped_unreadable
+
+
+def _due_record_tiebreak_key(
+    as_of_ns: tuple[datetime, int], rec: dict[str, Any], rec_path: Path
+) -> tuple[tuple[datetime, int], int, str, str]:
+    """Deterministic, input-order-independent ranking for revisions of the same record id.
+
+    Preserves full 1..9-digit fractional-second RFC3339 precision. On conflicting
+    equal timestamps, prefers an unresolved decided record (fail-safe so an
+    equal-timestamp peer cannot silently suppress a due item), then canonical
+    content digest, then path.
+    """
+    unresolved_due = int(rec.get("decision") is not None and rec.get("outcome") == "UNKNOWN")
+    canonical = json.dumps(rec, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return (as_of_ns, unresolved_due, digest, str(rec_path))
 
 
 def _cmd_due(args: argparse.Namespace) -> int:
@@ -1679,11 +1733,15 @@ def _cmd_due(args: argparse.Namespace) -> int:
 
     candidates, skipped_broken = _collect_due_candidate_files(list(args.paths))
 
-    latest_by_id: dict[str, tuple[datetime, Path, dict[str, Any]]] = {}
+    latest_by_id: dict[
+        str, tuple[tuple[tuple[datetime, int], int, str, str], Path, dict[str, Any]]
+    ] = {}
 
     for candidate in candidates:
         try:
-            data = pv.load_strict_json(candidate)
+            data = pv.load_strict_json(candidate, reject_symlinks=True)
+        except pv.SymlinkPathError:
+            continue
         except (pv.StrictJSONError, OSError, UnicodeError, ValueError, RuntimeError):
             skipped_broken += 1
             continue
@@ -1694,20 +1752,25 @@ def _cmd_due(args: argparse.Namespace) -> int:
         if not (isinstance(raw_schema, str) and raw_schema.startswith("pollard/")):
             continue
 
+        if _contains_surrogate(data):
+            skipped_broken += 1
+            continue
+
         report = pv.validate_record(data)
         if not report.get("ok"):
             skipped_broken += 1
             continue
 
         rec_id = data["id"]
-        as_of_dt = pv._parse_utc_rfc3339(data["as_of"])
-        if as_of_dt is None:
+        as_of_ns = pv._parse_utc_rfc3339_ns(data["as_of"])
+        if as_of_ns is None:
             skipped_broken += 1
             continue
 
+        rank = _due_record_tiebreak_key(as_of_ns, data, candidate)
         prev = latest_by_id.get(rec_id)
-        if prev is None or as_of_dt > prev[0]:
-            latest_by_id[rec_id] = (as_of_dt, candidate, data)
+        if prev is None or rank > prev[0]:
+            latest_by_id[rec_id] = (rank, candidate, data)
 
     due_items: list[dict[str, Any]] = []
     missing_items: list[dict[str, Any]] = []
@@ -1751,28 +1814,34 @@ def _cmd_due(args: argparse.Namespace) -> int:
         print(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True))
     else:
         print(
-            f"due (as of {as_of_str}): {len(due_items)} due, "
-            f"{len(missing_items)} missing check_by, "
-            f"{skipped_broken} broken record{'s' if skipped_broken != 1 else ''} skipped"
+            _safe_text_for_stderr(
+                f"due (as of {as_of_str}): {len(due_items)} due, "
+                f"{len(missing_items)} missing check_by, "
+                f"{skipped_broken} broken record{'s' if skipped_broken != 1 else ''} skipped"
+            )
         )
         if due_items:
             print(f"\nDue ({len(due_items)}):")
             for item in due_items:
                 print(
-                    f"- {item['id']} | owner: {item['owner']} | "
-                    f"check_by: {item['check_by']} | path: {item['path']}"
+                    _safe_text_for_stderr(
+                        f"- {item['id']} | owner: {item['owner']} | "
+                        f"check_by: {item['check_by']} | path: {item['path']}"
+                    )
                 )
-                print(f"  question: {item['question']}")
-                print(f"  falsifier: {item['falsifier']}")
+                print(_safe_text_for_stderr(f"  question: {item['question']}"))
+                print(_safe_text_for_stderr(f"  falsifier: {item['falsifier']}"))
         if missing_items:
             print(f"\nMissing check_by ({len(missing_items)}):")
             for item in missing_items:
                 print(
-                    f"- {item['id']} | owner: {item['owner']} | "
-                    f"check_by: (none) | path: {item['path']}"
+                    _safe_text_for_stderr(
+                        f"- {item['id']} | owner: {item['owner']} | "
+                        f"check_by: (none) | path: {item['path']}"
+                    )
                 )
-                print(f"  question: {item['question']}")
-                print(f"  falsifier: {item['falsifier']}")
+                print(_safe_text_for_stderr(f"  question: {item['question']}"))
+                print(_safe_text_for_stderr(f"  falsifier: {item['falsifier']}"))
     return 0
 
 

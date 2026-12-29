@@ -6,7 +6,7 @@ Given a shipped feature (bead ID), trace its data flows through the module graph
 
 <intertrace_input> # </intertrace_input>
 
-If no bead ID provided, ask: "Which bead should I trace? Provide a bead ID (e.g., iv-5muhg)."
+If no bead ID provided, ask: "Which bead should I trace? Provide a bead ID (e.g., example-1234)."
 
 ## Step 1: Resolve Bead to Changed Files
 

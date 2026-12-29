@@ -68,7 +68,7 @@ Confirm `"ok": true`, `"sources_verified": true`, `"brief_verified": true`, zero
 
 ### Step 4: Close the Loop (`adoption -> outcome`) With Receipt-Locked Revisions
 
-Never mutate `decision`, `adoption`, or `outcome` by hand. Use `scripts/pollard_record.py` so every revision advances `as_of`, preserves immutable claim statements and append-only `status_changes[]`, links `Citadel` / Beads / `Autarch` `insight_ref` receipts, and passes `scripts/pollard_validate.py --previous <old> <new>` fail-closed before atomic write:
+Never mutate `decision`, `adoption`, or `outcome` by hand. Use `scripts/pollard_record.py` so every revision advances `as_of`, preserves immutable claim statements and append-only `status_changes[]`, links issue-tracker / Beads `insight_ref` receipts, and passes `scripts/pollard_validate.py --previous <old> <new>` fail-closed before atomic write:
 
 ```bash
 # (Only if initialized pre-decision with decision: null) Record host/human decision

@@ -2418,4 +2418,3 @@ def test_experiment_check_by_valid_invalid_and_v01_rejected(tmp_path: Path):
     spec_text = SPEC.read_text(encoding="utf-8")
     assert "check_by" in spec_text
     assert "due" in spec_text and "weekly" in spec_text.lower()
-

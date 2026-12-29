@@ -3305,4 +3305,133 @@ def test_cross_lab_reader_selection_guidance_in_skill_command_and_cli_ref():
         assert "16.5" not in text and "13.2" not in text
 
 
+def test_due_rejects_symlinked_parent_preserves_submicrosecond_precision_and_handles_surrogates(
+    tmp_path: Path,
+):
+    """Regression test for R1 findings #1 (symlinked parent), #3 (7th-digit precision & equal-ts tie), #4 (surrogates)."""
+    src_dir, _ = _write_source_doc(tmp_path / "src", "evidence.md")
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
 
+    def _init_rec(target: Path, rec_id: str, as_of: str, check_by: str) -> Path:
+        rc, p, err = _run_cli(
+            "init",
+            "--out-dir",
+            str(target.parent),
+            "--record",
+            str(target),
+            "--id",
+            rec_id,
+            "--owner",
+            "ops-lead",
+            "--question",
+            "Ship change?",
+            "--falsifier",
+            "Revert if broken.",
+            "--as-of",
+            as_of,
+            "--check-by",
+            check_by,
+            "--decision-status",
+            "approved",
+            "--decision-receipt-id",
+            f"DEC-{rec_id}",
+            "--decision-authority",
+            "tech-lead",
+            "--sources-root",
+            str(src_dir),
+            "--source-file",
+            "evidence.md#L1-L2",
+        )
+        assert rc == 0, (p, err)
+        return target
+
+    # 1. Symlinked parent directory pointing to a regular file must NOT be followed
+    outside = tmp_path / "outside-parent"
+    outside.mkdir()
+    outside_rec = _init_rec(outside / "rec.json", "POLL-SYM-PARENT", "2026-12-01T00:00:00Z", "2026-12-10")
+    link_parent = tmp_path / "link-parent"
+    link_parent.symlink_to(outside)
+    rc_sp, p_sp, _ = _run_cli("due", str(link_parent / "rec.json"), "--as-of", "2026-12-26")
+    assert rc_sp == 0, p_sp
+    assert p_sp["due"] == []
+    assert p_sp["missing_check_by"] == []
+    assert outside_rec.exists()
+
+    # 2. Sub-microsecond (7th fractional digit) precision: later revision closes outcome
+    prec_dir = tmp_path / "prec"
+    prec_dir.mkdir()
+    rec_early = _init_rec(
+        prec_dir / "a-early.json",
+        "POLL-PREC-1",
+        "2026-12-01T00:00:00.0000001Z",
+        "2026-12-10",
+    )
+    rec_late = prec_dir / "b-late.json"
+    # Create a closed revision differing only in the 7th fractional-second digit
+    late_data = json.loads(rec_early.read_text(encoding="utf-8"))
+    late_data["as_of"] = "2026-12-01T00:00:00.0000002Z"
+    late_data["adoption"] = {
+        "status": "adopted",
+        "receipt_id": "PR-PREC-1",
+        "observed_at": "2026-12-01T00:00:00.0000002Z",
+        "evidence_ref": "pr:1@deadbeef",
+    }
+    late_data["outcome"] = {
+        "status": "helped",
+        "receipt_id": "OUT-PREC-1",
+        "observed_at": "2026-12-01T00:00:00.0000002Z",
+        "evidence_ref": "metric:ok",
+    }
+    rec_late.write_text(json.dumps(late_data, indent=2) + "\n", encoding="utf-8")
+
+    rc_fwd, p_fwd, _ = _run_cli("due", str(rec_early), str(rec_late), "--as-of", "2026-12-26")
+    rc_rev, p_rev, _ = _run_cli("due", str(rec_late), str(rec_early), "--as-of", "2026-12-26")
+    assert rc_fwd == 0 and rc_rev == 0
+    assert p_fwd["due"] == [] and p_rev["due"] == []
+
+    # Conflicting equal timestamps must produce identical output in both argument orders (fail-safe: keeps due)
+    eq_dir = tmp_path / "equal-ts"
+    eq_dir.mkdir()
+    eq_open = _init_rec(
+        eq_dir / "a-open.json",
+        "POLL-EQ-1",
+        "2026-12-01T00:00:00.1234567Z",
+        "2026-12-10",
+    )
+    eq_closed = eq_dir / "b-closed.json"
+    eq_closed_data = json.loads(eq_open.read_text(encoding="utf-8"))
+    eq_closed_data["adoption"] = late_data["adoption"]
+    eq_closed_data["outcome"] = late_data["outcome"]
+    eq_closed.write_text(json.dumps(eq_closed_data, indent=2) + "\n", encoding="utf-8")
+
+    rc_eq1, p_eq1, _ = _run_cli("due", str(eq_open), str(eq_closed), "--as-of", "2026-12-26")
+    rc_eq2, p_eq2, _ = _run_cli("due", str(eq_closed), str(eq_open), "--as-of", "2026-12-26")
+    assert rc_eq1 == 0 and rc_eq2 == 0
+    assert p_eq1["due"] == p_eq2["due"]
+    assert [item["id"] for item in p_eq1["due"]] == ["POLL-EQ-1"]
+
+    # 3. Unpaired Unicode surrogate in a record field is skipped consistently (never aborts plain-text scan)
+    surr_dir = tmp_path / "surrogate"
+    surr_dir.mkdir()
+    good_rec = _init_rec(surr_dir / "good.json", "POLL-GOOD-1", "2026-12-01T00:00:00Z", "2026-12-10")
+    raw_surr = good_rec.read_text(encoding="utf-8").replace("POLL-GOOD-1", "POLL-SURR-1").replace(
+        "Ship change?", "Bad surrogate \\ud800 question?"
+    )
+    (surr_dir / "surrogate.json").write_text(raw_surr, encoding="utf-8")
+
+    rc_sj, p_sj, _ = _run_cli("due", str(surr_dir), "--as-of", "2026-12-26")
+    assert rc_sj == 0, p_sj
+    assert [item["id"] for item in p_sj["due"]] == ["POLL-GOOD-1"]
+    assert p_sj["skipped_broken"] == 1
+
+    proc_st = subprocess.run(
+        [sys.executable, str(RECORD_CLI), "due", str(surr_dir), "--as-of", "2026-12-26"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_st.returncode == 0, proc_st.stderr
+    assert "POLL-GOOD-1" in proc_st.stdout
+    assert "POLL-SURR-1" not in proc_st.stdout
+    assert "1 broken record skipped" in proc_st.stdout

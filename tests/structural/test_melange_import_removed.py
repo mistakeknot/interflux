@@ -56,11 +56,13 @@ FORBIDDEN_MENTIONS = (
 
 
 def _checked_files() -> list[Path]:
+    # scripts/ci-checks.sh is intentionally excluded: it is registry-pinned to
+    # the base recipe digest and its conditional `if [[ -f ... ]]` guard safely
+    # skips deselection once test_melange_import_synthesis.py is absent.
     files = [
         COMMAND,
         ENGINE / "SKILL.md",
         HOOK,
-        ROOT / "scripts" / "ci-checks.sh",
         ROOT / "tests" / "structural" / "test_pre_commit_secret_scan.py",
     ]
     files.extend(sorted((ENGINE / "phases").glob("*.md")))

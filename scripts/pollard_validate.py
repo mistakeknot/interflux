@@ -8,6 +8,7 @@ docs/spec/contracts/pollard-0.2.md for the contracts.
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -193,19 +194,127 @@ def _reject_non_finite(token: str) -> Any:
     raise StrictJSONError(f"non-finite JSON numeric constant rejected: {token!r}")
 
 
-def _read_regular_file_nonblocking(path: Path, max_bytes: int) -> bytes:
-    """Read a regular file up to max_bytes without blocking on FIFOs/devices/sockets."""
-    st = os.stat(path)
-    if not stat.S_ISREG(st.st_mode):
-        raise OSError(f"not a regular file: {path}")
-    if st.st_size > max_bytes:
-        raise ValueError(
-            f"file {path} size {st.st_size} bytes exceeds maximum {max_bytes} bytes"
-        )
-    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
-    fd = os.open(str(path), flags)
+class SymlinkPathError(OSError):
+    """Raised when a path or any parent component is a symbolic link."""
+
+
+def _lstat_is_symlink(name: str, *, dir_fd: int | None = None) -> bool:
     try:
-        fst = os.fstat(fd)
+        st = os.lstat(name, dir_fd=dir_fd) if dir_fd is not None else os.lstat(name)
+    except OSError:
+        return False
+    return stat.S_ISLNK(st.st_mode)
+
+
+def _open_path_no_symlinks(
+    path: Path, *, want_dir: bool | None = None
+) -> tuple[int, os.stat_result]:
+    """Open path component-by-component with O_NOFOLLOW; reject symlinks at any component."""
+    o_dir = getattr(os, "O_DIRECTORY", 0)
+    o_nofollow = getattr(os, "O_NOFOLLOW", 0)
+    o_cloexec = getattr(os, "O_CLOEXEC", 0)
+    o_nonblock = getattr(os, "O_NONBLOCK", 0)
+
+    if path.is_absolute():
+        cur_fd = os.open("/", os.O_RDONLY | o_dir | o_cloexec)
+        parts = [part for part in path.parts[1:] if part and part != "."]
+    else:
+        cur_fd = os.open(".", os.O_RDONLY | o_dir | o_cloexec)
+        parts = [part for part in path.parts if part and part != "."]
+
+    try:
+        if not parts:
+            fst = os.fstat(cur_fd)
+            if want_dir is False:
+                raise OSError(errno.EISDIR, "is a directory", str(path))
+            fd = cur_fd
+            cur_fd = -1
+            return fd, fst
+
+        for part in parts[:-1]:
+            if _lstat_is_symlink(part, dir_fd=cur_fd):
+                raise SymlinkPathError(
+                    errno.ELOOP, f"symlink component rejected: {path}"
+                )
+            try:
+                next_fd = os.open(
+                    part,
+                    os.O_RDONLY | o_dir | o_nofollow | o_cloexec,
+                    dir_fd=cur_fd,
+                )
+            except OSError as exc:
+                if exc.errno in (errno.ELOOP, errno.EMLINK, errno.ENOTDIR) and _lstat_is_symlink(
+                    part, dir_fd=cur_fd
+                ):
+                    raise SymlinkPathError(
+                        errno.ELOOP, f"symlink component rejected: {path}"
+                    ) from exc
+                raise
+            os.close(cur_fd)
+            cur_fd = next_fd
+
+        final = parts[-1]
+        st = os.lstat(final, dir_fd=cur_fd)
+        if stat.S_ISLNK(st.st_mode):
+            raise SymlinkPathError(errno.ELOOP, f"symlink rejected: {path}")
+
+        is_dir = stat.S_ISDIR(st.st_mode)
+        if want_dir is True or (want_dir is None and is_dir):
+            flags = os.O_RDONLY | o_dir | o_nofollow | o_cloexec
+        else:
+            flags = os.O_RDONLY | o_nonblock | o_nofollow | o_cloexec
+
+        try:
+            final_fd = os.open(final, flags, dir_fd=cur_fd)
+        except OSError as exc:
+            if exc.errno in (errno.ELOOP, errno.EMLINK) or _lstat_is_symlink(
+                final, dir_fd=cur_fd
+            ):
+                raise SymlinkPathError(
+                    errno.ELOOP, f"symlink rejected: {path}"
+                ) from exc
+            raise
+
+        try:
+            fst = os.fstat(final_fd)
+            if stat.S_ISLNK(fst.st_mode):
+                raise SymlinkPathError(errno.ELOOP, f"symlink rejected: {path}")
+            if want_dir is True and not stat.S_ISDIR(fst.st_mode):
+                raise OSError(errno.ENOTDIR, f"not a directory: {path}")
+            if want_dir is False and not stat.S_ISREG(fst.st_mode):
+                raise OSError(f"not a regular file: {path}")
+        except BaseException:
+            os.close(final_fd)
+            raise
+        return final_fd, fst
+    finally:
+        if cur_fd >= 0:
+            try:
+                os.close(cur_fd)
+            except OSError:
+                pass
+
+
+def _read_regular_file_nonblocking(
+    path: Path, max_bytes: int, *, reject_symlinks: bool = False
+) -> bytes:
+    """Read a regular file up to max_bytes without blocking on FIFOs/devices/sockets."""
+    if reject_symlinks:
+        fd, fst = _open_path_no_symlinks(path, want_dir=False)
+    else:
+        st = os.stat(path)
+        if not stat.S_ISREG(st.st_mode):
+            raise OSError(f"not a regular file: {path}")
+        if st.st_size > max_bytes:
+            raise ValueError(
+                f"file {path} size {st.st_size} bytes exceeds maximum {max_bytes} bytes"
+            )
+        flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
+        fd = os.open(str(path), flags)
+        fst = None
+    try:
+        if fst is None:
+            fst = os.fstat(fd)
         if not stat.S_ISREG(fst.st_mode):
             raise OSError(f"not a regular file: {path}")
         if fst.st_size > max_bytes:
@@ -228,10 +337,14 @@ def _read_regular_file_nonblocking(path: Path, max_bytes: int) -> bytes:
     return raw_bytes
 
 
-def load_strict_json(path: Path) -> Any:
+def load_strict_json(path: Path, *, reject_symlinks: bool = False) -> Any:
     """Read UTF-8 JSON fail-closed: rejects FIFOs/non-regular files, duplicate keys, NaN, huge ints, deep recursion."""
     try:
-        raw_bytes = _read_regular_file_nonblocking(path, MAX_SOURCE_FILE_BYTES)
+        raw_bytes = _read_regular_file_nonblocking(
+            path, MAX_SOURCE_FILE_BYTES, reject_symlinks=reject_symlinks
+        )
+    except SymlinkPathError:
+        raise
     except ValueError as exc:
         raise StrictJSONError(f"JSON {exc}") from exc
     except OSError as exc:
@@ -302,6 +415,23 @@ def _parse_utc_rfc3339(value: Any) -> datetime | None:
     if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
         return None
     return parsed
+
+
+def _parse_utc_rfc3339_ns(value: Any) -> tuple[datetime, int] | None:
+    """Parse strict UTC RFC3339 preserving full 1..9-digit fractional-second precision."""
+    parsed = _parse_utc_rfc3339(value)
+    if parsed is None:
+        return None
+    assert isinstance(value, str)
+    whole = parsed.replace(microsecond=0)
+    dot = value.find(".")
+    if dot == -1:
+        return (whole, 0)
+    end = value.find("Z", dot)
+    if end == -1:
+        end = value.find("+", dot)
+    frac = value[dot + 1 : end]
+    return (whole, int(frac.ljust(9, "0")))
 
 
 def _is_utc_iso8601(value: Any) -> bool:
