@@ -6,10 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/bin/bash",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/redact-melange-write.sh"
-            ]
+            "command": "/bin/bash \"${CLAUDE_PLUGIN_ROOT}/hooks/redact-melange-write.sh\""
           }
         ]
       }
@@ -19,17 +16,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"
-            ]
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\""
           },
           {
             "type": "command",
-            "command": "bash",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/write-capabilities.sh"
-            ]
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/write-capabilities.sh\""
           }
         ]
       }

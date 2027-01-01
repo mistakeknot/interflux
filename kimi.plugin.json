@@ -48,11 +48,11 @@
   "hooks": [
     {
       "event": "SessionStart",
-      "command": "bash"
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/session-start.sh\""
     },
     {
       "event": "SessionStart",
-      "command": "bash"
+      "command": "bash \"${KIMI_PLUGIN_ROOT}/hooks/write-capabilities.sh\""
     }
   ]
 }
